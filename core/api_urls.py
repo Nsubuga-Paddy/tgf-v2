@@ -32,11 +32,15 @@ from .api_views import (
     MemberNotificationsReadAllAPIView,
     ProfileAPIView,
     ProjectAccessRequestAPIView,
+    StatementEmailPreferencesAPIView,
     RepContributeFromMainAPIView,
     RepContributeOptionsAPIView,
     RepDetailAPIView,
     RepRefundRequestAPIView,
     RepListAPIView,
+    RssAPIView,
+    RssContributeFromMainAPIView,
+    RssContributeOptionsAPIView,
     Savings52APIView,
     Savings52ContributeFromMainAPIView,
     Savings52ContributeOptionsAPIView,
@@ -49,6 +53,11 @@ from .api_views import (
 urlpatterns = [
     path("dashboard/", DashboardAPIView.as_view(), name="api_dashboard"),
     path("profile/", ProfileAPIView.as_view(), name="api_profile"),
+    path(
+        "profile/statement-email/",
+        StatementEmailPreferencesAPIView.as_view(),
+        name="api_profile_statement_email",
+    ),
     path(
         "verification/",
         VerificationPendingAPIView.as_view(),
@@ -141,6 +150,17 @@ urlpatterns = [
         "projects/gwc/redeem-interest/",
         GwcRedeemInterestAPIView.as_view(),
         name="api_projects_gwc_redeem_interest",
+    ),
+    path("projects/rss/", RssAPIView.as_view(), name="api_projects_rss"),
+    path(
+        "projects/rss/contribute-options/",
+        RssContributeOptionsAPIView.as_view(),
+        name="api_projects_rss_contribute_options",
+    ),
+    path(
+        "projects/rss/contribute-from-main/",
+        RssContributeFromMainAPIView.as_view(),
+        name="api_projects_rss_contribute_from_main",
     ),
     path("projects/rep/", RepListAPIView.as_view(), name="api_projects_rep"),
     path(

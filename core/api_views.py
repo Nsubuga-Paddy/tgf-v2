@@ -16,6 +16,7 @@ PROJECT_52WSC = "52 Weeks Saving Challenge"
 PROJECT_CGF = "Commercial Goat Farming"
 PROJECT_GWC = "Generational Wealth Creation"
 PROJECT_REP = "Real Estate Projects"
+PROJECT_RSS = "Retirement Savings Scheme"
 TARGET_52WSC = Decimal("13780000")
 
 
@@ -305,6 +306,7 @@ def serialize_profile(user) -> dict:
         "memberSince": date_display(profile.created_at),
         "whatsapp": str(profile.whatsapp_number or ""),
         "nationalId": profile.national_id or "",
+        "tinNumber": profile.tin_number or "",
         "address": profile.address or "",
         "birthdate": profile.birthdate.isoformat() if profile.birthdate else "",
         "bio": profile.bio or "",
@@ -848,6 +850,7 @@ class ProfileAPIView(APIView):
                 setattr(user, field, (data.get(attr) or "").strip())
         for attr, field in (
             ("nationalId", "national_id"),
+            ("tinNumber", "tin_number"),
             ("address", "address"),
             ("bio", "bio"),
             ("bankName", "bank_name"),
@@ -876,6 +879,40 @@ class ProfileAPIView(APIView):
         user.save()
         profile.save()
         return Response({"profile": serialize_profile(user)})
+
+
+class StatementEmailPreferencesAPIView(APIView):
+    """Opt-in monthly investment statement email preferences (per project)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from accounts.statement_preferences import build_statement_email_preferences
+
+        return Response(build_statement_email_preferences(request.user.profile))
+
+    def patch(self, request):
+        from accounts.statement_preferences import update_statement_email_preferences
+
+        data = request.data or {}
+        enabled = bool(data.get("enabled"))
+        include_main = bool(data.get("includeMainAccount"))
+        raw_ids = data.get("selectedProjectIds")
+        if raw_ids is None:
+            raw_ids = data.get("projectIds") or []
+        if not isinstance(raw_ids, (list, tuple)):
+            return Response(
+                {"detail": "selectedProjectIds must be a list of project ids."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        payload = update_statement_email_preferences(
+            request.user.profile,
+            enabled=enabled,
+            project_ids=list(raw_ids),
+            include_main_account=include_main,
+        )
+        return Response(payload)
 
 
 def build_52wsc_member_payload(profile) -> dict:
@@ -1769,6 +1806,91 @@ class GwcAPIView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
         return Response(build_gwc_member_payload(request.user))
+
+
+class RssAPIView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from retirement_savings.services import build_member_payload
+
+        profile = request.user.profile
+        if not profile.has_project(PROJECT_RSS):
+            return Response(
+                {"detail": "You do not have access to the Retirement Savings Scheme."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return Response(build_member_payload(request.user))
+
+
+class RssContributeOptionsAPIView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from retirement_savings.services import build_contribute_options
+
+        profile = request.user.profile
+        if not profile.has_project(PROJECT_RSS):
+            return Response(
+                {"detail": "You do not have access to the Retirement Savings Scheme."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return Response(build_contribute_options(profile))
+
+
+class RssContributeFromMainAPIView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        from retirement_savings.services import contribute_from_main_account
+
+        profile = request.user.profile
+        if not profile.has_project(PROJECT_RSS):
+            return Response(
+                {"detail": "You do not have access to the Retirement Savings Scheme."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        data = request.data or {}
+        notes = (data.get("notes") or "").strip()
+        raw_pledge = data.get("monthlyPledge", data.get("monthly_pledge", None))
+        monthly_pledge = None
+        if raw_pledge is not None and str(raw_pledge).strip() != "":
+            try:
+                monthly_pledge = Decimal(str(raw_pledge).replace(",", ""))
+            except Exception:
+                return Response(
+                    {"detail": "Enter a valid monthly pledge amount."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        try:
+            amount = Decimal(str(data.get("amount") or "0").replace(",", ""))
+            result = contribute_from_main_account(
+                profile,
+                amount,
+                notes=notes,
+                monthly_pledge=monthly_pledge,
+                created_by=request.user,
+            )
+        except (ValueError, ArithmeticError, DjangoValidationError) as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            {
+                "ok": True,
+                "message": (
+                    f"UGX {result['amount']:,.0f} contributed to Retirement Savings "
+                    f"from Main Account. Receipt {result['receipt']}."
+                ),
+                "contribution": {
+                    "amount": money(result["amount"]),
+                    "receipt": result["receipt"],
+                    "notes": result["notes"],
+                },
+                "contributeOptions": result["options"],
+                "dashboard": result["dashboard"],
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class GwcContributeOptionsAPIView(APIView):

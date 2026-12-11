@@ -6,7 +6,9 @@ import Home from './pages/Home'
 import Login from './pages/Login'
 import PasswordResetComplete from './pages/PasswordResetComplete'
 import Profile from './pages/Profile'
-import ProtectionBenefits from './pages/ProtectionBenefits'
+import BereavementFund from './pages/BereavementFund'
+import McsHardware from './pages/McsHardware'
+import RetirementSavings from './pages/RetirementSavings'
 import LoansLayout from './pages/loans/LoansLayout'
 import LoansHub from './pages/loans/LoansHub'
 import LoanEligibility from './pages/loans/LoanEligibility'
@@ -21,6 +23,7 @@ import CgfDashboard from './pages/cgf/CgfDashboard'
 import CgfInvestment from './pages/cgf/CgfInvestment'
 import CgfTransactions from './pages/cgf/CgfTransactions'
 import SessionTimeoutBanner from './components/SessionTimeoutBanner'
+import TinUpdatePrompt from './components/TinUpdatePrompt'
 import { useAuth } from './context/AuthContext'
 import GenerationalWealth from './pages/GenerationalWealth'
 import Notifications from './pages/Notifications'
@@ -45,7 +48,12 @@ function GuestOnly({ children }) {
 function AuthenticatedOverlays() {
   const { isAuthenticated } = useAuth()
   if (!isAuthenticated) return null
-  return <SessionTimeoutBanner />
+  return (
+    <>
+      <SessionTimeoutBanner />
+      <TinUpdatePrompt />
+    </>
+  )
 }
 
 export default function App() {
@@ -54,7 +62,10 @@ export default function App() {
       <AuthenticatedOverlays />
       <Routes>
       <Route path="/" element={<RequireAuth><Home /></RequireAuth>} />
-      <Route path="/protection" element={<RequireAuth><ProtectionBenefits /></RequireAuth>} />
+      <Route path="/retirement" element={<RequireAuth><RetirementSavings /></RequireAuth>} />
+      <Route path="/bereavement" element={<RequireAuth><BereavementFund /></RequireAuth>} />
+      <Route path="/hardware" element={<RequireAuth><McsHardware /></RequireAuth>} />
+      <Route path="/protection" element={<Navigate to="/retirement" replace />} />
       <Route path="/loans" element={<RequireAuth><LoansLayout /></RequireAuth>}>
         <Route index element={<LoansHub />} />
         <Route path="eligibility" element={<LoanEligibility />} />

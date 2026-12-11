@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   Building2,
+  Clock3,
   HandCoins,
   Home,
   Landmark,
@@ -44,6 +45,13 @@ const DESTINATIONS = [
     title: 'Add GWC contribution',
     detail: 'Minimum deposit is UGX 12,000,000.',
     Icon: Building2,
+    ready: true,
+  },
+  {
+    id: 'retirement',
+    title: 'Retirement Savings contribution',
+    detail: 'Minimum UGX 100,000 · 12.47% p.a. daily compounding.',
+    Icon: Clock3,
     ready: true,
   },
   {
@@ -134,6 +142,8 @@ export default function MainAccountProjectsModal({
   const [wscOptionsLoading, setWscOptionsLoading] = useState(false)
   const [gwcOptions, setGwcOptions] = useState(null)
   const [gwcOptionsLoading, setGwcOptionsLoading] = useState(false)
+  const [rssOptions, setRssOptions] = useState(null)
+  const [rssOptionsLoading, setRssOptionsLoading] = useState(false)
   const [cgfOptions, setCgfOptions] = useState(null)
   const [cgfOptionsLoading, setCgfOptionsLoading] = useState(false)
   const [cgfPackageId, setCgfPackageId] = useState('')
@@ -156,6 +166,7 @@ export default function MainAccountProjectsModal({
   const isShareFlow = selected?.id === 'shares'
   const isWscFlow = selected?.id === 'savings_52wsc'
   const isGwcFlow = selected?.id === 'gwc'
+  const isRssFlow = selected?.id === 'retirement'
   const isCgfFlow = selected?.id === 'cgf'
   const isRepFlow = selected?.id === 'real_estate'
   const selectedLoan = useMemo(
@@ -173,6 +184,7 @@ export default function MainAccountProjectsModal({
     setShareQuantity('')
     setWscOptions(null)
     setGwcOptions(null)
+    setRssOptions(null)
     setCgfOptions(null)
     setCgfPackageId('')
     setCgfQuantity('1')
@@ -249,6 +261,26 @@ export default function MainAccountProjectsModal({
       cancelled = true
     }
   }, [authFetch, isGwcFlow, open])
+
+  useEffect(() => {
+    if (!open || !isRssFlow) return
+    let cancelled = false
+    ;(async () => {
+      setRssOptionsLoading(true)
+      setError('')
+      try {
+        const payload = await authFetch('/api/projects/rss/contribute-options/')
+        if (!cancelled) setRssOptions(payload)
+      } catch (err) {
+        if (!cancelled) setError(err.message || 'Could not load Retirement Savings options.')
+      } finally {
+        if (!cancelled) setRssOptionsLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [authFetch, isRssFlow, open])
 
   useEffect(() => {
     if (!open || !isCgfFlow) return
@@ -440,6 +472,18 @@ export default function MainAccountProjectsModal({
     parsedAmount <= gwcAvailable &&
     !submitting
 
+  const rssAvailable = Number(rssOptions?.availableMain ?? available ?? 0)
+  const rssMinimum = Number(rssOptions?.minimumContribution || 100_000)
+  const rssInterestRate = Number(rssOptions?.annualRate || 12.47)
+  const rssMeetsMinimum = parsedAmount >= rssMinimum
+  const canSendRss =
+    isRssFlow &&
+    Boolean(rssOptions) &&
+    hasAmount &&
+    rssMeetsMinimum &&
+    parsedAmount <= rssAvailable &&
+    !submitting
+
   const cgfAvailable = Number(cgfOptions?.availableMain ?? available ?? 0)
   const cgfPackages = Array.isArray(cgfOptions?.packages) ? cgfOptions.packages : []
   const cgfPackage =
@@ -615,6 +659,31 @@ export default function MainAccountProjectsModal({
     }
   }
 
+  const submitRssContribution = async (e) => {
+    e.preventDefault()
+    if (!canSendRss) return
+    setSubmitting(true)
+    setError('')
+    try {
+      const payload = await authFetch('/api/projects/rss/contribute-from-main/', {
+        method: 'POST',
+        body: {
+          amount: parsedAmount,
+          notes: note.trim() || undefined,
+        },
+      })
+      if (payload.contributeOptions) setRssOptions(payload.contributeOptions)
+      await reloadDashboard({ silent: true })
+      if (typeof onSuccess === 'function') await onSuccess(payload)
+      addToast(payload.message || 'Retirement contribution posted from Main Account.')
+      onClose()
+    } catch (err) {
+      setError(err.message || 'Could not post Retirement Savings contribution.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   const submitCgfPurchase = async (e) => {
     e.preventDefault()
     if (!canSendCgf) return
@@ -724,11 +793,13 @@ export default function MainAccountProjectsModal({
                       ? `Available ${formatUGX(available || 0)} · enter a contribution amount`
                       : isGwcFlow
                         ? `Available ${formatUGX(available || 0)} · minimum ${formatUGX(gwcMinimum)}`
-                        : isCgfFlow
-                          ? `Available ${formatUGX(available || 0)} · pay remaining or open a new CGF package`
-                          : isRepFlow
-                            ? `Available ${formatUGX(available || 0)} · choose a running project`
-                            : `Available ${formatUGX(available || 0)} · coming next`
+                        : isRssFlow
+                          ? `Available ${formatUGX(available || 0)} · minimum ${formatUGX(rssMinimum)}`
+                          : isCgfFlow
+                            ? `Available ${formatUGX(available || 0)} · pay remaining or open a new CGF package`
+                            : isRepFlow
+                              ? `Available ${formatUGX(available || 0)} · choose a running project`
+                              : `Available ${formatUGX(available || 0)} · coming next`
                 : `Available ${formatUGX(available || 0)} · choose where to send funds`}
             </span>
           </div>
@@ -1321,6 +1392,138 @@ export default function MainAccountProjectsModal({
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={!canSendGwc}>
                   {submitting ? 'Sending…' : 'Open GWC deposit'}
+                </button>
+              </div>
+            </div>
+          </form>
+        ) : isRssFlow ? (
+          <form onSubmit={submitRssContribution}>
+            <div className="modal-body main-project-details-body">
+              <section className="main-project-transfer-panel">
+                <div className="main-project-transfer-summary">
+                  <div>
+                    <small>Main Account available</small>
+                    <strong>{formatUGX(rssAvailable)}</strong>
+                  </div>
+                  <div>
+                    <small>Minimum contribution</small>
+                    <strong>{rssOptionsLoading ? 'Loading…' : formatUGX(rssMinimum)}</strong>
+                  </div>
+                </div>
+
+                {rssOptionsLoading ? (
+                  <p className="main-project-rule">Checking Retirement Savings terms…</p>
+                ) : null}
+
+                {rssOptions ? (
+                  <>
+                    <div className="main-project-transfer-summary">
+                      <div>
+                        <small>Interest</small>
+                        <strong>{rssInterestRate}% p.a. · daily compounding</strong>
+                      </div>
+                      <div>
+                        <small>Your retirement pot</small>
+                        <strong>{formatUGX(rssOptions.cashBalance || 0)}</strong>
+                      </div>
+                    </div>
+
+                    <p className="main-project-rule ok">
+                      New contributions start earning interest the next day. Interest already in
+                      the pot compounds with every top-up.
+                    </p>
+
+                    <label className="main-project-amount-field">
+                      <span>Amount to contribute</span>
+                      <div className="main-project-amount-input">
+                        <span>UGX</span>
+                        <input
+                          inputMode="numeric"
+                          value={amount}
+                          onChange={(e) => setAmount(e.target.value)}
+                          placeholder={String(rssMinimum)}
+                          autoFocus
+                          disabled={submitting}
+                        />
+                      </div>
+                    </label>
+
+                    <div className="main-project-amount-shortcuts">
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => setAmount(String(rssMinimum))}
+                        disabled={submitting || rssAvailable < rssMinimum}
+                      >
+                        Minimum {formatUGX(rssMinimum)}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => setAmount(String(500_000))}
+                        disabled={submitting || rssAvailable < 500_000}
+                      >
+                        {formatUGX(500_000)}
+                      </button>
+                    </div>
+
+                    {hasAmount && !rssMeetsMinimum ? (
+                      <p className="main-project-rule warn">
+                        Retirement contributions require at least {formatUGX(rssMinimum)}.
+                      </p>
+                    ) : null}
+
+                    {hasAmount && parsedAmount > rssAvailable ? (
+                      <p className="main-project-rule warn">
+                        Amount exceeds your available Main Account balance.
+                      </p>
+                    ) : null}
+
+                    <div className="main-project-preview">
+                      <Clock3 size={18} />
+                      <div>
+                        <b>Contribution preview</b>
+                        <span>
+                          {hasAmount && rssMeetsMinimum
+                            ? `${formatUGX(parsedAmount)} will leave Main Account and credit your Retirement Savings pot. Earnings begin tomorrow at ${rssInterestRate}% p.a.`
+                            : `Enter at least ${formatUGX(rssMinimum)} to preview this contribution.`}
+                        </span>
+                      </div>
+                    </div>
+
+                    <label className="main-project-note-field">
+                      <span>Note or reference (optional)</span>
+                      <textarea
+                        rows={3}
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                        placeholder="Add a short note for this contribution"
+                        disabled={submitting}
+                      />
+                    </label>
+                  </>
+                ) : null}
+
+                {error ? <p className="main-project-rule warn">{error}</p> : null}
+              </section>
+            </div>
+
+            <div className="modal-foot main-project-details-foot">
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={goBackToOptions}
+                disabled={submitting}
+              >
+                <ArrowLeft size={15} />
+                Back to options
+              </button>
+              <div className="main-project-details-foot-actions">
+                <button type="button" className="btn btn-ghost" onClick={onClose} disabled={submitting}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={!canSendRss}>
+                  {submitting ? 'Sending…' : 'Contribute'}
                 </button>
               </div>
             </div>

@@ -74,14 +74,14 @@ export default function DevPreviewPanel() {
               className={`dev-opt ${retirementSubscribed ? 'active' : ''}`}
               onClick={() => setRetirementPreview(true)}
             >
-              Subscribed
+              Contributing
             </button>
             <button
               type="button"
               className={`dev-opt ${!retirementSubscribed ? 'active' : ''}`}
               onClick={() => setRetirementPreview(false)}
             >
-              Not subscribed
+              Not started
             </button>
           </div>
 

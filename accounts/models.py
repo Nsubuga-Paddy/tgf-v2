@@ -146,6 +146,14 @@ class UserProfile(models.Model):
         validators=[NIN_VALIDATOR],
     )
 
+    # Uganda Revenue Authority Tax Identification Number (TIN) – optional
+    tin_number = models.CharField(
+        max_length=32,
+        null=True,
+        blank=True,
+        help_text="Tax Identification Number (TIN), if available.",
+    )
+
     # Birthdate (optional)
     birthdate = models.DateField(null=True, blank=True)
 
@@ -231,6 +239,11 @@ class UserProfile(models.Model):
                 fields=["national_id"],
                 name="uniq_national_id_when_set",
                 condition=Q(national_id__isnull=False),
+            ),
+            models.UniqueConstraint(
+                fields=["tin_number"],
+                name="uniq_tin_number_when_set",
+                condition=Q(tin_number__isnull=False),
             ),
         ]
 
@@ -719,6 +732,8 @@ class UserProfile(models.Model):
         # Normalize National ID to uppercase & strip spaces/hyphens standardization if needed
         if self.national_id:
             self.national_id = self.national_id.strip().upper()
+        if self.tin_number:
+            self.tin_number = self.tin_number.strip().upper() or None
 
         # Optional: ensure address or bio length constraints in UI, not necessary here.
 
@@ -1115,12 +1130,51 @@ class ProjectAccessRequest(models.Model):
         )
 
 
+class StatementEmailPreference(models.Model):
+    """
+    Opt-in preferences for monthly password-protected investment statement emails.
+
+    Members choose which participating projects to include. Default is off.
+    """
+
+    user_profile = models.OneToOneField(
+        UserProfile,
+        on_delete=models.CASCADE,
+        related_name="statement_email_preference",
+    )
+    enabled = models.BooleanField(
+        default=False,
+        help_text="Master switch: send monthly investment statement emails.",
+    )
+    projects = models.ManyToManyField(
+        Project,
+        blank=True,
+        related_name="statement_email_subscribers",
+        help_text="Projects the member wants included in the monthly PDF.",
+    )
+    include_main_account = models.BooleanField(
+        default=False,
+        help_text="Include a Main Account summary section in the monthly PDF.",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Statement email preference"
+        verbose_name_plural = "Statement email preferences"
+
+    def __str__(self) -> str:
+        state = "on" if self.enabled else "off"
+        return f"Statement email · {self.user_profile} ({state})"
+
+
 class MemberEmailNotification(models.Model):
     """Dedup log for outbound member milestone emails (birthday, matured projects, etc.)."""
 
     class EventType(models.TextChoices):
         BIRTHDAY = "birthday", "Birthday celebration"
         MATURITY_DIGEST = "maturity_digest", "Matured / redeemable digest"
+        STATEMENT_MONTHLY = "statement_monthly", "Monthly investment statement"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

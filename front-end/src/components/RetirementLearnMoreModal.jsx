@@ -1,31 +1,9 @@
 import { createPortal } from 'react-dom'
-import { Clock3, Shield, Users, X } from 'lucide-react'
+import { Clock3, Landmark, Shield, X } from 'lucide-react'
 import { useEffect } from 'react'
-import { useMember } from '../context/MemberContext'
-
-const RETIREMENT_DETAILS = {
-  name: 'Retirement Savings Scheme',
-  premium: 'UGX 50,000',
-  premiumPeriod: 'Suggested contribution per month',
-  summary:
-    'A long-term cooperative plan that helps members steadily build a retirement fund, with disciplined monthly contributions and access designed for later life.',
-  howItWorks: [
-    'Monthly contributions into your retirement pot',
-    'Cooperative-managed long-term savings',
-    'Access from age 55+',
-    'Track growth on your member dashboard',
-    'Option to top up anytime',
-  ],
-  highlights: [
-    { label: 'Indicative return', amount: '12% p.a.' },
-    { label: 'Minimum entry', amount: 'UGX 50,000 / month' },
-    { label: 'Access age', amount: '55+' },
-  ],
-}
+import { RSS_SCHEME_INFO } from '../data/retirementData'
 
 export default function RetirementLearnMoreModal({ open, onClose }) {
-  const { addToast } = useMember()
-
   useEffect(() => {
     if (!open) return undefined
     const onKey = (e) => {
@@ -56,10 +34,8 @@ export default function RetirementLearnMoreModal({ open, onClose }) {
             <Clock3 size={20} />
           </div>
           <div className="modal-head-text">
-            <b id="retirement-learn-title">{RETIREMENT_DETAILS.name}</b>
-            <span>
-              {RETIREMENT_DETAILS.premiumPeriod} · {RETIREMENT_DETAILS.premium}
-            </span>
+            <b id="retirement-learn-title">{RSS_SCHEME_INFO.name}</b>
+            <span>{RSS_SCHEME_INFO.tagline}</span>
           </div>
           <button type="button" className="modal-close" aria-label="Close" onClick={onClose}>
             <X size={18} />
@@ -67,16 +43,16 @@ export default function RetirementLearnMoreModal({ open, onClose }) {
         </div>
 
         <div className="modal-body protection-modal-body">
-          <p className="protection-modal-lead">{RETIREMENT_DETAILS.summary}</p>
+          <p className="protection-modal-lead">{RSS_SCHEME_INFO.summary}</p>
 
           <div className="protection-modal-grid">
             <section>
               <h4>
-                <Users size={14} />
+                <Landmark size={14} />
                 How it works
               </h4>
               <ul>
-                {RETIREMENT_DETAILS.howItWorks.map((item) => (
+                {RSS_SCHEME_INFO.howItWorks.map((item) => (
                   <li key={item}>{item}</li>
                 ))}
               </ul>
@@ -85,10 +61,10 @@ export default function RetirementLearnMoreModal({ open, onClose }) {
             <section>
               <h4>
                 <Shield size={14} />
-                Highlights
+                Scheme details
               </h4>
               <ul className="benefit-amounts">
-                {RETIREMENT_DETAILS.highlights.map((item) => (
+                {RSS_SCHEME_INFO.highlights.map((item) => (
                   <li key={item.label}>
                     <span>{item.label}</span>
                     <b>{item.amount}</b>
@@ -100,16 +76,8 @@ export default function RetirementLearnMoreModal({ open, onClose }) {
         </div>
 
         <div className="modal-foot">
-          <button type="button" className="btn btn-outline" onClick={onClose}>
+          <button type="button" className="btn btn-primary" onClick={onClose}>
             Close
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => addToast('Retirement Savings Scheme is still under development')}
-          >
-            <Clock3 size={16} />
-            Start saving
           </button>
         </div>
       </div>

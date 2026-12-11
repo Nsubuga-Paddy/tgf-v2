@@ -17,6 +17,7 @@ function snapshotPersonal(profile) {
     email: profile?.email || '',
     whatsapp: profile?.whatsapp || '',
     nationalId: profile?.nationalId || '',
+    tinNumber: profile?.tinNumber || '',
     birthdate: profile?.birthdate || '',
     address: profile?.address || '',
     bio: profile?.bio || '',
@@ -31,11 +32,12 @@ function snapshotBank(profile) {
   }
 }
 
-export function EditPersonalModal({ open, onClose, profile, onSave }) {
+export function EditPersonalModal({ open, onClose, profile, onSave, focusTin = false }) {
   const [form, setForm] = useState(() => snapshotPersonal(profile))
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const profileRef = useRef(profile)
+  const tinInputRef = useRef(null)
   profileRef.current = profile
 
   useEffect(() => {
@@ -44,6 +46,12 @@ export function EditPersonalModal({ open, onClose, profile, onSave }) {
     setError('')
     setSubmitting(false)
   }, [open])
+
+  useEffect(() => {
+    if (!open || !focusTin) return undefined
+    const frame = window.requestAnimationFrame(() => tinInputRef.current?.focus())
+    return () => window.cancelAnimationFrame(frame)
+  }, [open, focusTin])
 
   useEffect(() => {
     if (!open) return undefined
@@ -90,6 +98,7 @@ export function EditPersonalModal({ open, onClose, profile, onSave }) {
         email: (form.email || '').trim(),
         whatsapp,
         nationalId: (form.nationalId || '').trim(),
+        tinNumber: (form.tinNumber || '').trim().toUpperCase(),
         birthdate,
         address: (form.address || '').trim(),
         bio: (form.bio || '').trim(),
@@ -170,6 +179,17 @@ export function EditPersonalModal({ open, onClose, profile, onSave }) {
               <label className="profile-field">
                 <span>National ID</span>
                 <input value={form.nationalId} onChange={set('nationalId')} />
+              </label>
+              <label className="profile-field">
+                <span>TIN Number</span>
+                <input
+                  ref={tinInputRef}
+                  value={form.tinNumber}
+                  onChange={set('tinNumber')}
+                  autoComplete="off"
+                  maxLength={32}
+                  placeholder="Enter your TIN number"
+                />
               </label>
               <label className="profile-field">
                 <span>Date of Birth</span>

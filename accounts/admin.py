@@ -13,6 +13,7 @@ from .models import (
     WithdrawalRequest,
     GWCContribution,
     ProjectAccessRequest,
+    StatementEmailPreference,
     MemberEmailNotification,
     StaffAnnouncement,
     MemberNotification,
@@ -65,7 +66,7 @@ class UserProfileInline(admin.StackedInline):
     can_delete = False
     verbose_name_plural = 'Profile'
     fields = (
-        'photo', 'whatsapp_number', 'national_id', 'birthdate', 
+        'photo', 'whatsapp_number', 'national_id', 'tin_number', 'birthdate', 
         'address', 'bio', 'account_number', 'bank_name', 'bank_account_number', 
         'bank_account_name', 'is_verified', 'is_admin', 'is_mcs_staff', 'projects'
     )
@@ -292,7 +293,7 @@ class UserProfileAdmin(ExportableAdminMixin, admin.ModelAdmin):
             'fields': ('user', 'photo', 'account_number')
         }),
         ('Personal Details', {
-            'fields': ('whatsapp_number', 'national_id', 'birthdate', 'address', 'bio')
+            'fields': ('whatsapp_number', 'national_id', 'tin_number', 'birthdate', 'address', 'bio')
         }),
         ('Bank Account Information', {
             'fields': ('bank_name', 'bank_account_number', 'bank_account_name'),
@@ -1118,6 +1119,30 @@ class GWCContributionAdmin(ExportableAdminMixin, admin.ModelAdmin):
     
     def get_queryset(self, request):
         return super().get_queryset(request).select_related('user_profile__user')
+
+
+@admin.register(StatementEmailPreference)
+class StatementEmailPreferenceAdmin(admin.ModelAdmin):
+    list_display = (
+        "user_profile",
+        "enabled",
+        "include_main_account",
+        "project_count",
+        "updated_at",
+    )
+    list_filter = ("enabled", "include_main_account", "updated_at")
+    search_fields = (
+        "user_profile__user__username",
+        "user_profile__user__email",
+        "user_profile__account_number",
+    )
+    autocomplete_fields = ("user_profile",)
+    filter_horizontal = ("projects",)
+    readonly_fields = ("created_at", "updated_at")
+
+    @admin.display(description="Projects")
+    def project_count(self, obj):
+        return obj.projects.count()
 
 
 @admin.register(MemberEmailNotification)

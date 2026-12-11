@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import {
   Bell,
   ChevronDown,
+  Clock3,
   Compass,
   HandCoins,
   HelpCircle,
@@ -17,6 +18,7 @@ import {
   Shield,
   Sun,
   User,
+  Wrench,
   X,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
@@ -28,7 +30,9 @@ import mcsLogo from '../../../mcs-logo2.png'
 const NAV = [
   { id: 'home', label: 'Home', icon: Home, to: '/' },
   { id: 'projects', label: 'My Projects', icon: LayoutGrid, hash: 'projects' },
-  { id: 'protection', label: 'Protection Benefits', icon: Shield, to: '/protection' },
+  { id: 'retirement', label: 'Retirement Savings', icon: Clock3, to: '/retirement' },
+  { id: 'bereavement', label: 'Bereavement Fund', icon: Shield, to: '/bereavement' },
+  { id: 'hardware', label: 'MCS Hardware', icon: Wrench, to: '/hardware' },
   { id: 'loans', label: 'Member Loans', icon: HandCoins, to: '/loans' },
   { id: 'discover', label: 'Other Projects', icon: Compass, hash: 'discover' },
 ]
@@ -61,17 +65,21 @@ export default function AppShell({ children, title = 'Home' }) {
 
   const activeId = location.pathname.startsWith('/help')
     ? 'help'
-    : location.pathname.startsWith('/protection')
-      ? 'protection'
-      : location.pathname.startsWith('/loans')
-        ? 'loans'
-      : location.pathname.startsWith('/projects/')
-        ? 'projects'
-        : location.pathname.startsWith('/profile')
-          ? 'profile'
-          : location.pathname.startsWith('/notifications')
-            ? 'notifications'
-          : location.hash.replace('#', '') || 'home'
+    : location.pathname.startsWith('/retirement')
+      ? 'retirement'
+      : location.pathname.startsWith('/bereavement')
+        ? 'bereavement'
+        : location.pathname.startsWith('/hardware')
+          ? 'hardware'
+          : location.pathname.startsWith('/loans')
+            ? 'loans'
+            : location.pathname.startsWith('/projects/')
+              ? 'projects'
+              : location.pathname.startsWith('/profile')
+                ? 'profile'
+                : location.pathname.startsWith('/notifications')
+                  ? 'notifications'
+                  : location.hash.replace('#', '') || 'home'
 
   const loadNotifications = useCallback(async () => {
     if (!isAuthenticated || !authFetch) return
@@ -175,34 +183,42 @@ export default function AppShell({ children, title = 'Home' }) {
   }
 
   const sidebarVisible = sidebarOpen
-  const pageTitle = location.pathname.startsWith('/protection')
-    ? 'Protection Benefits'
-    : location.pathname.startsWith('/loans')
-      ? 'Member Loans'
-    : location.pathname.startsWith('/projects/52wsc')
-      ? '52 Weeks Saving Challenge'
-    : location.pathname.startsWith('/projects/gwc')
-      ? 'Generational Wealth Creation'
-    : location.pathname.startsWith('/projects/cgf/investment')
-      ? 'Investment Packages'
-    : location.pathname.startsWith('/projects/cgf/transactions')
-      ? 'Transactions'
-    : location.pathname.startsWith('/projects/cgf')
-      ? 'Commercial Goat Farming'
-    : location.pathname.startsWith('/projects/rep')
-      ? 'Real Estate Projects'
-    : location.pathname.startsWith('/profile')
-      ? 'My Profile'
-    : location.pathname.startsWith('/notifications')
-      ? 'Notifications'
-    : location.pathname.startsWith('/help')
-      ? 'Help Center'
-      : title
+  const pageTitle = location.pathname.startsWith('/retirement')
+    ? 'Retirement Savings'
+    : location.pathname.startsWith('/bereavement')
+      ? 'Bereavement Fund'
+      : location.pathname.startsWith('/hardware')
+        ? 'MCS Hardware'
+        : location.pathname.startsWith('/loans')
+          ? 'Member Loans'
+          : location.pathname.startsWith('/projects/52wsc')
+            ? '52 Weeks Saving Challenge'
+            : location.pathname.startsWith('/projects/gwc')
+              ? 'Generational Wealth Creation'
+              : location.pathname.startsWith('/projects/cgf/investment')
+                ? 'Investment Packages'
+                : location.pathname.startsWith('/projects/cgf/transactions')
+                  ? 'Transactions'
+                  : location.pathname.startsWith('/projects/cgf')
+                    ? 'Commercial Goat Farming'
+                    : location.pathname.startsWith('/projects/rep')
+                      ? 'Real Estate Projects'
+                      : location.pathname.startsWith('/profile')
+                        ? 'My Profile'
+                        : location.pathname.startsWith('/notifications')
+                          ? 'Notifications'
+                          : location.pathname.startsWith('/help')
+                            ? 'Help Center'
+                            : title
 
-  const pageSubtitle = location.pathname.startsWith('/protection')
-    ? 'Bereavement cover and retirement protection'
-    : location.pathname.startsWith('/loans')
-      ? 'Eligibility, active loans, and repayments'
+  const pageSubtitle = location.pathname.startsWith('/retirement')
+    ? 'Liquidity bank · contributions and monthly interest'
+    : location.pathname.startsWith('/bereavement')
+      ? 'Funeral support for members and families'
+      : location.pathname.startsWith('/hardware')
+        ? 'Cooperative hardware and member supplies'
+        : location.pathname.startsWith('/loans')
+          ? 'Eligibility, active loans, and repayments'
     : location.pathname.startsWith('/projects/52wsc')
       ? 'Track personal 52WSC savings, targets, fixed savings, and history'
     : location.pathname.startsWith('/projects/gwc')
@@ -441,14 +457,11 @@ export default function AppShell({ children, title = 'Home' }) {
         <nav className="sidebar-nav">
           {NAV.map((item) => {
             const Icon = item.icon
-            const isActive =
-              item.to === '/protection'
-                ? activeId === 'protection'
-                : item.to === '/loans'
-                  ? activeId === 'loans'
-                : item.to === '/'
-                  ? activeId === 'home' && !location.hash
-                  : activeId === item.hash
+            const isActive = item.to
+              ? activeId === item.id
+              : item.hash
+                ? activeId === item.hash
+                : false
             return (
               <button
                 key={item.id}

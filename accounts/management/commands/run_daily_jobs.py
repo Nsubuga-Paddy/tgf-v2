@@ -7,9 +7,12 @@ Railway cron (one call):
 
 Order:
   1. 52WSC fixed-deposit maturity
-  2. Birthday / matured-project / GWC interest emails
-  3. Loan arrears, auto-debit, and staff digest
-  4. Unfixed 52WSC annual interest — only on 31 Dec or 1 Jan
+  2. Retirement Savings daily interest
+  3. Retirement Savings monthly contribution reminders (in-app)
+  4. Monthly investment statement emails (encrypted PDF; days 1–7)
+  5. Birthday / matured-project / GWC interest emails
+  6. Loan arrears, auto-debit, and staff digest
+  7. Unfixed 52WSC annual interest — only on 31 Dec or 1 Jan
 """
 from __future__ import annotations
 
@@ -20,6 +23,15 @@ from django.utils import timezone
 
 DAILY_JOBS = (
     ("check_investment_maturity", "52WSC fixed-deposit maturity"),
+    ("accrue_retirement_interest", "Retirement Savings daily interest"),
+    (
+        "remind_retirement_contributions",
+        "Retirement Savings monthly contribution reminders",
+    ),
+    (
+        "send_monthly_investment_statements",
+        "Monthly investment statement emails (encrypted PDF)",
+    ),
     ("notify_member_milestones", "Birthday and matured-project emails"),
     ("process_loan_arrears", "Loan arrears, auto-debit, staff digest"),
 )

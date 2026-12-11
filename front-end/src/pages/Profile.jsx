@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   ChevronDown,
   ChevronRight,
@@ -8,6 +8,7 @@ import {
   Inbox,
   Landmark,
   ListChecks,
+  Mail,
   Pencil,
   PlayCircle,
   Send,
@@ -30,6 +31,7 @@ const EMPTY_PROFILE = {
   memberSince: '',
   whatsapp: '',
   nationalId: '',
+  tinNumber: '',
   address: '',
   birthdate: '',
   bio: '',
@@ -78,6 +80,7 @@ function InfoRow({ label, value, tip }) {
 
 export default function Profile() {
   const { authFetch } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
   const {
     isShareholder: memberIsShareholder,
     shareholding: memberShareholding,
@@ -94,11 +97,51 @@ export default function Profile() {
   const [selectedProjects, setSelectedProjects] = useState([])
   const [accessNote, setAccessNote] = useState('')
   const [editPersonalOpen, setEditPersonalOpen] = useState(false)
+  const [focusTinField, setFocusTinField] = useState(false)
+  const [profileLoaded, setProfileLoaded] = useState(false)
   const [editBankOpen, setEditBankOpen] = useState(false)
+  const [statementPrefs, setStatementPrefs] = useState({
+    enabled: false,
+    includeMainAccount: false,
+    availableProjects: [],
+    passwordHint: '',
+    warnings: [],
+    hasEmail: false,
+    hasBirthdate: false,
+  })
+  const [statementEnabled, setStatementEnabled] = useState(false)
+  const [statementProjectIds, setStatementProjectIds] = useState([])
+  const [statementIncludeMain, setStatementIncludeMain] = useState(false)
+  const [statementSaving, setStatementSaving] = useState(false)
+  const [statementLoaded, setStatementLoaded] = useState(false)
   const [localToast, setLocalToast] = useState(null)
   const editingRef = useRef(false)
   const profileWriteGen = useRef(0)
   editingRef.current = editPersonalOpen || editBankOpen
+
+  const closePersonalEdit = () => {
+    setEditPersonalOpen(false)
+    setFocusTinField(false)
+  }
+
+  const applyStatementPrefs = (data) => {
+    const next = {
+      enabled: Boolean(data?.enabled),
+      includeMainAccount: Boolean(data?.includeMainAccount),
+      availableProjects: data?.availableProjects || [],
+      passwordHint: data?.passwordHint || '',
+      warnings: data?.warnings || [],
+      hasEmail: Boolean(data?.hasEmail),
+      hasBirthdate: Boolean(data?.hasBirthdate),
+    }
+    setStatementPrefs(next)
+    setStatementEnabled(next.enabled)
+    setStatementIncludeMain(next.includeMainAccount)
+    setStatementProjectIds(
+      (next.availableProjects || []).filter((p) => p.selected).map((p) => p.id),
+    )
+    setStatementLoaded(true)
+  }
 
   useEffect(() => {
     if (!memberProfile) return
@@ -119,6 +162,7 @@ export default function Profile() {
         if (!editingRef.current && gen === profileWriteGen.current) {
           setProfile(data.profile || EMPTY_PROFILE)
         }
+        setProfileLoaded(true)
         setGrantedProjects(data.grantedProjects || [])
         setRequestableProjects(data.requestableProjects || [])
         setAccessRequests(data.projectAccessRequests || [])
@@ -126,10 +170,29 @@ export default function Profile() {
         if (data.shareholding) setProfileShareholding(data.shareholding)
       })
       .catch((error) => flash(error.message || 'Could not load profile data.'))
+
+    authFetch('/api/profile/statement-email/')
+      .then((data) => {
+        if (!alive) return
+        applyStatementPrefs(data)
+      })
+      .catch(() => {
+        if (!alive) return
+        setStatementLoaded(true)
+      })
+
     return () => {
       alive = false
     }
   }, [authFetch])
+
+  useEffect(() => {
+    if (!profileLoaded || searchParams.get('focus') !== 'tin-number') return
+    setOpenId('personal')
+    setFocusTinField(true)
+    setEditPersonalOpen(true)
+    setSearchParams({}, { replace: true })
+  }, [profileLoaded, searchParams, setSearchParams])
 
   const flash = (msg) => {
     setLocalToast(msg)
@@ -203,6 +266,36 @@ export default function Profile() {
     flash('Project access requests are still under development')
   }
 
+  const toggleStatementProject = (projectId) => {
+    setStatementProjectIds((current) => {
+      if (current.includes(projectId)) {
+        return current.filter((id) => id !== projectId)
+      }
+      return [...current, projectId]
+    })
+    if (!statementEnabled) setStatementEnabled(true)
+  }
+
+  const saveStatementPreferences = async () => {
+    setStatementSaving(true)
+    try {
+      const data = await authFetch('/api/profile/statement-email/', {
+        method: 'PATCH',
+        body: {
+          enabled: statementEnabled,
+          includeMainAccount: statementIncludeMain,
+          selectedProjectIds: statementProjectIds,
+        },
+      })
+      applyStatementPrefs(data)
+      flash('Monthly statement email preferences saved')
+    } catch (error) {
+      flash(error.message || 'Could not save statement preferences.')
+    } finally {
+      setStatementSaving(false)
+    }
+  }
+
   return (
     <AppShell title="My Profile">
       <div className="profile-page">
@@ -236,6 +329,7 @@ export default function Profile() {
                 <InfoRow label="Member Since" value={profile.memberSince} />
                 <InfoRow label="WhatsApp" value={profile.whatsapp} />
                 <InfoRow label="National ID" value={profile.nationalId} />
+                <InfoRow label="TIN Number" value={profile.tinNumber} />
                 <InfoRow label="Address" value={profile.address} />
                 <InfoRow label="Birthdate" value={profile.birthdate} />
                 <div className="profile-section-actions">
@@ -325,6 +419,112 @@ export default function Profile() {
               ) : null}
 
               <Accordion
+                id="statements"
+                title="Monthly statement emails"
+                icon={Mail}
+                openId={openId}
+                setOpenId={setOpenId}
+              >
+                {!statementLoaded ? (
+                  <p className="project-access-note">Loading statement preferences…</p>
+                ) : (
+                  <>
+                    <p className="project-access-note">
+                      Opt in to receive a password-protected PDF each month for the MCS projects
+                      you select. You can change this anytime.
+                    </p>
+
+                    <label className="statement-master-toggle">
+                      <input
+                        type="checkbox"
+                        checked={statementEnabled}
+                        onChange={(e) => {
+                          const on = e.target.checked
+                          setStatementEnabled(on)
+                          if (!on) {
+                            setStatementProjectIds([])
+                            setStatementIncludeMain(false)
+                          }
+                        }}
+                      />
+                      <span>
+                        <strong>Email me a monthly investment statement</strong>
+                        <small>Off by default. Only includes projects you tick below.</small>
+                      </span>
+                    </label>
+
+                    {statementPrefs.warnings?.length ? (
+                      <ul className="statement-warnings">
+                        {statementPrefs.warnings.map((note) => (
+                          <li key={note}>{note}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+
+                    <div
+                      className={`statement-project-block${
+                        statementEnabled ? '' : ' is-disabled'
+                      }`}
+                    >
+                      <span className="profile-info-label block">
+                        Include these projects
+                      </span>
+                      {statementPrefs.availableProjects.length === 0 ? (
+                        <p className="project-access-note">
+                          Join an eligible investment project first (e.g. Retirement Savings, GWC,
+                          CGF, 52WSC, or Real Estate). Approved groups will appear here.
+                        </p>
+                      ) : (
+                        <div className="project-checklist">
+                          {statementPrefs.availableProjects.map((project) => (
+                            <label key={project.id} className="project-check">
+                              <input
+                                type="checkbox"
+                                disabled={!statementEnabled}
+                                checked={statementProjectIds.includes(project.id)}
+                                onChange={() => toggleStatementProject(project.id)}
+                              />
+                              <span>{project.name}</span>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+
+                      <label className="project-check statement-main-check">
+                        <input
+                          type="checkbox"
+                          disabled={!statementEnabled}
+                          checked={statementIncludeMain}
+                          onChange={(e) => {
+                            setStatementIncludeMain(e.target.checked)
+                            if (e.target.checked && !statementEnabled) {
+                              setStatementEnabled(true)
+                            }
+                          }}
+                        />
+                        <span>Main Account summary</span>
+                      </label>
+                    </div>
+
+                    {statementPrefs.passwordHint ? (
+                      <p className="statement-password-hint">{statementPrefs.passwordHint}</p>
+                    ) : null}
+
+                    <div className="profile-section-actions">
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={statementSaving}
+                        onClick={saveStatementPreferences}
+                      >
+                        {statementSaving ? 'Saving…' : 'Save preferences'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </Accordion>
+
+              <Accordion
                 id="shares"
                 title="Cooperative Shareholding"
                 icon={Landmark}
@@ -402,13 +602,15 @@ export default function Profile() {
 
       <EditPersonalModal
         open={editPersonalOpen}
-        onClose={() => setEditPersonalOpen(false)}
+        onClose={closePersonalEdit}
         profile={profile}
+        focusTin={focusTinField}
         onSave={async (next) => {
           const data = await authFetch('/api/profile/', { method: 'PATCH', body: next })
           profileWriteGen.current += 1
           setProfile(data.profile)
           await reloadDashboard({ silent: true })
+          setFocusTinField(false)
           flash('Personal information updated')
         }}
       />
