@@ -12,6 +12,10 @@ from loans.api_views import (
     LoanRepayFromMainAPIView,
     LoansHubAPIView,
 )
+from fixed_savings.api_views import (
+    FixedSavingsAPIView,
+    FixedSavingsContributeFromMainAPIView,
+)
 
 from .api_views import (
     CgfAPIView,
@@ -89,6 +93,16 @@ urlpatterns = [
         name="api_shareholding_purchase_from_main",
     ),
     path("projects/52wsc/", Savings52APIView.as_view(), name="api_projects_52wsc"),
+    path(
+        "projects/fixed-savings/",
+        FixedSavingsAPIView.as_view(),
+        name="api_projects_fixed_savings",
+    ),
+    path(
+        "projects/fixed-savings/contribute-from-main/",
+        FixedSavingsContributeFromMainAPIView.as_view(),
+        name="api_projects_fixed_savings_contribute_from_main",
+    ),
     path(
         "projects/52wsc/contribute-options/",
         Savings52ContributeOptionsAPIView.as_view(),

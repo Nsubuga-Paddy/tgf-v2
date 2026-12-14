@@ -1,0 +1,77 @@
+<style>
+  .admin-summary-title { margin: 0 0 12px; color: var(--body-fg, #333); font-size: 18px; font-weight: 600; }
+  .cgf-summary-sticky {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    margin: 0 0 18px;
+    padding: 8px 0 4px;
+    background: var(--body-bg, #fff);
+  }
+  .cgf-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .cgf-summary-grid article {
+    padding: 14px 16px;
+    border: 1px solid var(--border-color, #ddd);
+    border-radius: 8px;
+    background: var(--body-bg, #fff);
+  }
+  .cgf-summary-grid span {
+    display: block;
+    color: var(--body-quiet-color, #666);
+    font-size: 12px;
+  }
+  .cgf-summary-grid strong {
+    display: block;
+    margin-top: 5px;
+    font-size: 18px;
+  }
+  .cgf-summary-grid small {
+    display: block;
+    margin-top: 4px;
+    color: var(--body-quiet-color, #666);
+  }
+  .cgf-summary-note {
+    margin: 8px 0 0;
+    color: var(--body-quiet-color, #666);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  @media (max-width: 900px) {
+    .cgf-summary-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 540px) {
+    .cgf-summary-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
+
+<section class="cgf-summary-sticky" aria-label="Commercial Goat Farming dashboard summary">
+  <h2 class="admin-summary-title">Commercial Goat Farming Summary</h2>
+  <div class="cgf-summary-grid">
+    <article><span>Payments received</span><strong>{{ commercial_goat_admin_summary.payments_received }}</strong></article>
+    <article><span>Outstanding package balances</span><strong>{{ commercial_goat_admin_summary.outstanding_balances }}</strong></article>
+    <article>
+      <span>Matured cycles awaiting settlement</span>
+      <strong>{{ commercial_goat_admin_summary.matured_cycles }} cycles</strong>
+      <small>{{ commercial_goat_admin_summary.matured_goats }} package goats</small>
+    </article>
+    <article><span>Goats currently on farms</span><strong>{{ commercial_goat_admin_summary.current_goats }}</strong></article>
+    <article><span>Members with goats</span><strong>{{ commercial_goat_admin_summary.members_with_goats }}</strong></article>
+    <article>
+      <span>Pending member requests</span>
+      <strong>{{ commercial_goat_admin_summary.pending_requests }} requests</strong>
+      <small>{{ commercial_goat_admin_summary.pending_goats }} goats requested</small>
+    </article>
+  </div>
+  <p class="cgf-summary-note">
+    Matured cycles are fully paid/allocated cycles past their configured duration and not yet settled; goat counts exclude projected kids.
+    Totals as of {{ commercial_goat_admin_summary.as_of }}.
+  </p>
+</section>

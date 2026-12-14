@@ -1,0 +1,60 @@
+<style>
+  .admin-summary-title { margin: 0 0 12px; color: var(--body-fg, #333); font-size: 18px; font-weight: 600; }
+  .fixed-savings-summary-sticky {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    margin: 0 0 18px;
+    padding: 8px 0 4px;
+    background: var(--body-bg, #fff);
+  }
+  .fixed-savings-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .fixed-savings-summary article {
+    padding: 14px 16px;
+    border: 1px solid var(--border-color, #ddd);
+    border-radius: 8px;
+    background: var(--body-bg, #fff);
+  }
+  .fixed-savings-summary span {
+    display: block;
+    color: var(--body-quiet-color, #666);
+    font-size: 12px;
+  }
+  .fixed-savings-summary strong {
+    display: block;
+    margin-top: 5px;
+    font-size: 18px;
+  }
+  .fixed-savings-as-of {
+    margin: 6px 0 0;
+    color: var(--body-quiet-color, #666);
+    font-size: 12px;
+  }
+  @media (max-width: 900px) {
+    .fixed-savings-summary {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 540px) {
+    .fixed-savings-summary {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
+
+<section class="fixed-savings-summary-sticky" aria-label="Fixed Savings dashboard summary">
+  <h2 class="admin-summary-title">Fixed Savings Portfolio Summary</h2>
+  <div class="fixed-savings-summary">
+    <article><span>Unfixed balances</span><strong>{{ fixed_savings_admin_summary.unfixed }}</strong></article>
+    <article><span>Fixed principal</span><strong>{{ fixed_savings_admin_summary.fixed }}</strong></article>
+    <article><span>Expected interest</span><strong>{{ fixed_savings_admin_summary.expected_interest }}</strong></article>
+    <article><span>Matured and ready</span><strong>{{ fixed_savings_admin_summary.ready }}</strong></article>
+    <article><span>Total savings redemptions</span><strong>{{ fixed_savings_admin_summary.redemptions }}</strong></article>
+    <article><span>Members with deposits</span><strong>{{ fixed_savings_admin_summary.members }}</strong></article>
+  </div>
+  <p class="fixed-savings-as-of">Portfolio totals as of {{ fixed_savings_admin_summary.as_of }}.</p>
+</section>

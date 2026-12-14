@@ -1,0 +1,6 @@
+{% extends "admin/change_list.html" %}
+
+{% block object-tools %}
+  {{ block.super }}
+  {% include "admin/savings_52_weeks/cycle_summary.html" %}
+{% endblock %}

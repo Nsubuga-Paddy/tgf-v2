@@ -1,0 +1,24 @@
+<style>
+  .admin-summary-title { margin: 0 0 12px; color: var(--body-fg, #333); font-size: 18px; font-weight: 600; }
+  .gwc-summary-sticky { position: sticky; top: 0; z-index: 20; margin: 0 0 18px; padding: 8px 0 4px; background: var(--body-bg, #fff); }
+  .gwc-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .gwc-summary-grid article { padding: 14px 16px; border: 1px solid var(--border-color, #ddd); border-radius: 8px; background: var(--body-bg, #fff); }
+  .gwc-summary-grid span, .gwc-summary-grid small { display: block; color: var(--body-quiet-color, #666); font-size: 12px; }
+  .gwc-summary-grid strong { display: block; margin-top: 5px; font-size: 18px; }
+  .gwc-summary-grid small { margin-top: 4px; }
+  .gwc-summary-note { margin: 8px 0 0; color: var(--body-quiet-color, #666); font-size: 12px; }
+  @media (max-width: 900px) { .gwc-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 540px) { .gwc-summary-grid { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<section class="gwc-summary-sticky" aria-label="Generational Wealth Creation dashboard summary">
+  <h2 class="admin-summary-title">Generational Wealth Creation Summary</h2>
+  <div class="gwc-summary-grid">
+    <article><span>Active deposit principal</span><strong>UGX {{ gwc_admin_summary.active_principal|floatformat:0 }}</strong></article>
+    <article><span>Accrued interest after tax</span><strong>UGX {{ gwc_admin_summary.accrued_interest|floatformat:0 }}</strong></article>
+    <article><span>Projected maturity value after tax</span><strong>UGX {{ gwc_admin_summary.projected_maturity|floatformat:0 }}</strong></article>
+    <article><span>Maturing within 30 days</span><strong>{{ gwc_admin_summary.maturing_soon_count }}</strong><small>UGX {{ gwc_admin_summary.maturing_soon_principal|floatformat:0 }} principal</small></article>
+    <article><span>Matured and not withdrawn</span><strong>{{ gwc_admin_summary.matured_count }}</strong><small>UGX {{ gwc_admin_summary.matured_principal|floatformat:0 }} principal</small></article>
+    <article><span>Redeemable monthly interest</span><strong>UGX {{ gwc_admin_summary.redeemable_interest|floatformat:0 }}</strong></article>
+  </div>
+  <p class="gwc-summary-note">Maturity and interest figures use each deposit’s recorded rate, compounding method, frequency and tax rate. Interest already transferred to Main Account: UGX {{ gwc_admin_summary.interest_redeemed|floatformat:0 }}. As of {{ gwc_admin_summary.as_of }}.</p>
+</section>

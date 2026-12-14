@@ -3,7 +3,7 @@ from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from .models import (
@@ -19,6 +19,33 @@ from .models import (
     MemberNotification,
 )
 from core.admin_base import ExportableAdminMixin
+
+
+class AuthenticationAuthorizationSummaryAdminMixin:
+    change_list_template = "admin/accounts/auth_summary_change_list.html"
+
+    def changelist_view(self, request, extra_context=None):
+        privileged = User.objects.filter(
+            Q(is_staff=True) | Q(is_superuser=True) | Q(profile__is_admin=True)
+        ).distinct().count()
+        context = {
+            "auth_admin_summary": {
+                "active_accounts": User.objects.filter(is_active=True).count(),
+                "unverified_profiles": UserProfile.objects.filter(is_verified=False).count(),
+                "disabled_accounts": User.objects.filter(is_active=False).count(),
+                "never_signed_in": User.objects.filter(
+                    is_active=True, last_login__isnull=True
+                ).count(),
+                "pending_project_requests": ProjectAccessRequest.objects.filter(
+                    status=ProjectAccessRequest.STATUS_PENDING
+                ).count(),
+                "privileged_accounts": privileged,
+                "project_access_grants": UserProfile.projects.through.objects.count(),
+                "as_of": timezone.localdate(),
+            }
+        }
+        context.update(extra_context or {})
+        return super().changelist_view(request, extra_context=context)
 
 
 class ProjectAccessListFilter(admin.SimpleListFilter):
@@ -100,7 +127,7 @@ def format_userprofile_autocomplete_label(profile) -> str:
     return format_user_autocomplete_label(profile.user)
 
 
-class UserAdmin(BaseUserAdmin):
+class UserAdmin(AuthenticationAuthorizationSummaryAdminMixin, BaseUserAdmin):
     inlines = (UserProfileInline,)
     list_display = (
         'username',
@@ -161,7 +188,7 @@ class ProjectAccessRequestAdminForm(forms.ModelForm):
 
 
 @admin.register(ProjectAccessRequest)
-class ProjectAccessRequestAdmin(admin.ModelAdmin):
+class ProjectAccessRequestAdmin(AuthenticationAuthorizationSummaryAdminMixin, admin.ModelAdmin):
     form = ProjectAccessRequestAdminForm
     list_display = (
         "user_profile",
@@ -265,7 +292,11 @@ class ProjectAccessRequestAdmin(admin.ModelAdmin):
 
 
 @admin.register(UserProfile)
-class UserProfileAdmin(ExportableAdminMixin, admin.ModelAdmin):
+class UserProfileAdmin(
+    ExportableAdminMixin,
+    AuthenticationAuthorizationSummaryAdminMixin,
+    admin.ModelAdmin,
+):
     list_display = (
         'user',
         'get_full_name',
@@ -689,7 +720,11 @@ class UserProfileAdmin(ExportableAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(Project)
-class ProjectAdmin(ExportableAdminMixin, admin.ModelAdmin):
+class ProjectAdmin(
+    ExportableAdminMixin,
+    AuthenticationAuthorizationSummaryAdminMixin,
+    admin.ModelAdmin,
+):
     list_display = ('name', 'description', 'get_member_count')
     search_fields = ('name', 'description')
     

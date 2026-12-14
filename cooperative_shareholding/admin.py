@@ -1,4 +1,7 @@
 from django.contrib import admin
+from django.db.models import Count, DecimalField, ExpressionWrapper, F, Sum
+from decimal import Decimal
+from django.utils import timezone
 
 from accounts.admin import format_user_autocomplete_label
 from core.admin_base import ExportableAdminMixin
@@ -7,12 +10,88 @@ from cooperative_shareholding.models import (
     CooperativeGlobalDefaults,
     CooperativeIssuancePeriod,
     CooperativeShareholding,
+    DividendDisbursement,
     DividendAllocationLine,
     DividendChoiceRequest,
     DividendDisbursement,
     ShareAcquisitionLine,
     format_share_quantity,
 )
+
+
+class CooperativeShareholdingSummaryAdminMixin:
+    change_list_template = "admin/cooperative_shareholding/change_list.html"
+
+    def changelist_view(self, request, extra_context=None):
+        acquisition_lines = ShareAcquisitionLine.objects.filter(shares_held__gt=0)
+        lot_value = ExpressionWrapper(
+            F("shares_held") * F("current_value_per_share"),
+            output_field=DecimalField(max_digits=30, decimal_places=2),
+        )
+        ownership_totals = acquisition_lines.aggregate(
+            shares=Sum("shares_held"),
+            portfolio_value=Sum(lot_value),
+            historical_investment=Sum("share_amount"),
+        )
+        expected_by_rate = (
+            acquisition_lines.filter(dividend_eligible=True)
+            .values("shareholding__dividend_rate")
+            .annotate(eligible_value=Sum(lot_value))
+        )
+        expected_dividends = sum(
+            (
+                row["eligible_value"] * row["shareholding__dividend_rate"]
+                for row in expected_by_rate
+            ),
+            Decimal("0"),
+        ).quantize(Decimal("1"))
+        pending = DividendChoiceRequest.objects.filter(
+            status=DividendChoiceRequest.Status.PENDING
+        ).aggregate(count=Count("pk"), amount=Sum("total_dividend"))
+        disbursement_totals = {
+            row["fulfillment_type"]: row["amount"]
+            for row in DividendDisbursement.objects.values("fulfillment_type").annotate(
+                amount=Sum("amount")
+            )
+        }
+        fulfillment_labels = dict(DividendDisbursement.FulfillmentType.choices)
+        legacy_fulfillment_labels = {
+            "mesu_reinvest": "Legacy MESU Academy share reinvestment",
+        }
+        disbursements_by_type = [
+            {
+                "label": fulfillment_labels.get(
+                    fulfillment_type,
+                    legacy_fulfillment_labels.get(
+                        fulfillment_type,
+                        fulfillment_type.replace("_", " ").title(),
+                    ),
+                ),
+                "amount": f"UGX {amount:,.0f}",
+            }
+            for fulfillment_type, amount in disbursement_totals.items()
+            if amount
+        ]
+        disbursed_total = sum(disbursement_totals.values(), Decimal("0"))
+        context = {
+            "cooperative_shareholding_admin_summary": {
+                "members": acquisition_lines.values("shareholding_id").distinct().count(),
+                "shares": format_share_quantity(ownership_totals["shares"] or 0),
+                "portfolio_value": f"UGX {ownership_totals['portfolio_value'] or 0:,.0f}",
+                "historical_investment": f"UGX {ownership_totals['historical_investment'] or 0:,.0f}",
+                "expected_dividends": f"UGX {expected_dividends:,.0f}",
+                "pending_count": pending["count"],
+                "pending_amount": f"UGX {pending['amount'] or 0:,.0f}",
+                "disbursed_total": f"UGX {disbursed_total:,.0f}",
+                "disbursements_by_type": disbursements_by_type,
+                "pending_certificates": CooperativeShareholding.objects.filter(
+                    certificate_status=CooperativeShareholding.CertificateStatus.PENDING
+                ).count(),
+                "as_of": timezone.localdate(),
+            }
+        }
+        context.update(extra_context or {})
+        return super().changelist_view(request, extra_context=context)
 
 
 class DividendDisbursementInline(admin.TabularInline):
@@ -61,14 +140,14 @@ class ShareAcquisitionLineInline(admin.TabularInline):
 
 
 @admin.register(CooperativeIssuancePeriod)
-class CooperativeIssuancePeriodAdmin(admin.ModelAdmin):
+class CooperativeIssuancePeriodAdmin(CooperativeShareholdingSummaryAdminMixin, admin.ModelAdmin):
     list_display = ("name", "usd_to_ugx_rate", "created_at")
     search_fields = ("name",)
     ordering = ("-created_at",)
 
 
 @admin.register(CooperativeGlobalDefaults)
-class CooperativeGlobalDefaultsAdmin(admin.ModelAdmin):
+class CooperativeGlobalDefaultsAdmin(CooperativeShareholdingSummaryAdminMixin, admin.ModelAdmin):
     list_display = (
         "legacy_dividend_value_per_share",
         "new_share_purchase_price",
@@ -85,7 +164,11 @@ class CooperativeGlobalDefaultsAdmin(admin.ModelAdmin):
 
 
 @admin.register(CooperativeShareholding)
-class CooperativeShareholdingAdmin(ExportableAdminMixin, admin.ModelAdmin):
+class CooperativeShareholdingAdmin(
+    ExportableAdminMixin,
+    CooperativeShareholdingSummaryAdminMixin,
+    admin.ModelAdmin,
+):
     list_display = (
         "member_display",
         "total_shares_display",
@@ -143,7 +226,11 @@ class CooperativeShareholdingAdmin(ExportableAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(DividendChoiceRequest)
-class DividendChoiceRequestAdmin(ExportableAdminMixin, admin.ModelAdmin):
+class DividendChoiceRequestAdmin(
+    ExportableAdminMixin,
+    CooperativeShareholdingSummaryAdminMixin,
+    admin.ModelAdmin,
+):
     list_display = (
         "user_full_name",
         "username_display",

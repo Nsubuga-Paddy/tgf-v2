@@ -76,7 +76,9 @@ def post_transaction(
     if amount <= ZERO:
         raise ValueError("Transaction amount must be positive.")
 
-    # Lock this member's rows to serialize balance computation.
+    # Lock the member row first. Unlike locking only the latest ledger entry,
+    # this also serializes the first transaction and concurrent project debits.
+    type(profile).objects.select_for_update().get(pk=profile.pk)
     locked = list(
         MainAccountTransaction.objects.select_for_update()
         .filter(user_profile=profile)
@@ -144,8 +146,10 @@ def record_dividend(profile, amount, *, description="", created_by=None):
     )
 
 
+@transaction.atomic
 def invest_to_project(profile, project_label, amount, *, description="", created_by=None):
     """Debit the main account to fund a project investment."""
+    type(profile).objects.select_for_update().get(pk=profile.pk)
     if _q(amount) > available_balance(profile):
         raise ValueError("Insufficient available balance for this investment.")
     return post_transaction(
@@ -233,6 +237,7 @@ def build_funding_note(profile, *, limit: int = 12) -> str:
     return "\n".join(lines)
 
 
+@transaction.atomic
 def create_withdrawal(
     profile,
     amount,
@@ -241,6 +246,7 @@ def create_withdrawal(
     payout_method=MainAccountWithdrawal.PAYOUT_BANK,
 ) -> MainAccountWithdrawal:
     """Create a pending withdrawal request; funds are withheld until decided."""
+    type(profile).objects.select_for_update().get(pk=profile.pk)
     amount = _q(amount)
     if amount <= ZERO:
         raise ValueError("Withdrawal amount must be positive.")

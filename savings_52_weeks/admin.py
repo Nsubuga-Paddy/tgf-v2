@@ -6,10 +6,91 @@ from django.utils import timezone
 
 from .models import SavingsTransaction, Investment, SavingsCycle
 from core.admin_base import ExportableAdminMixin
+from .cycle_service import latest_balance_forward, weeks_completed_for_cycle
+
+
+class SavingsCycleSummaryAdminMixin:
+    change_list_template = "admin/savings_52_weeks/cycle_change_list.html"
+
+    def changelist_view(self, request, extra_context=None):
+        active = list(
+            SavingsCycle.objects.filter(status=SavingsCycle.STATUS_ACTIVE)
+            .prefetch_related("transactions")
+        )
+        awaiting = list(
+            SavingsCycle.objects.filter(
+                status__in=(SavingsCycle.STATUS_AWAITING_DECISION, SavingsCycle.STATUS_POT_AVAILABLE)
+            )
+        )
+        completed_weeks = [weeks_completed_for_cycle(cycle) for cycle in active]
+        average_weeks = (
+            sum(completed_weeks) / len(completed_weeks) if completed_weeks else 0
+        )
+        investments = list(Investment.objects.all())
+        today = timezone.localdate()
+        active_investments = [
+            item for item in investments
+            if item.status == "fixed" and item.maturity_date > today
+        ]
+        matured_investments = [
+            item for item in investments
+            if item.status == "matured" or (item.status == "fixed" and item.maturity_date <= today)
+        ]
+        context = {
+            "savings_52_admin_summary": {
+                "active_cycles": len(active),
+                "active_members": len({cycle.user_profile_id for cycle in active}),
+                "active_savings": sum(
+                    (cycle.amount_saved or Decimal("0")) + (cycle.opening_balance or Decimal("0"))
+                    for cycle in active
+                ),
+                "average_weeks": f"{average_weeks:.1f}",
+                "unallocated_balance": sum(
+                    (latest_balance_forward(cycle) for cycle in active), Decimal("0")
+                ),
+                "awaiting_cycles": len(awaiting),
+                "awaiting_value": sum(
+                    (cycle.matured_pot + (cycle.balance_brought_forward or Decimal("0")) for cycle in awaiting),
+                    Decimal("0"),
+                ),
+                "as_of": today,
+            }
+        }
+        context.update(extra_context or {})
+        return super().changelist_view(request, extra_context=context)
+
+
+class SavingsInvestmentSummaryAdminMixin:
+    change_list_template = "admin/savings_52_weeks/investment_change_list.html"
+
+    def changelist_view(self, request, extra_context=None):
+        today = timezone.localdate()
+        investments = list(Investment.objects.all())
+        active = [item for item in investments if item.status == "fixed" and item.maturity_date > today]
+        matured = [
+            item for item in investments
+            if item.status == "matured" or (item.status == "fixed" and item.maturity_date <= today)
+        ]
+        maturing_soon = [
+            item for item in active if (item.maturity_date - today).days <= 30
+        ]
+        context = {
+            "savings_investment_admin_summary": {
+                "active_principal": sum((item.amount_invested for item in active), Decimal("0")),
+                "expected_interest": sum((item.total_interest_expected for item in active), Decimal("0")),
+                "matured_count": len(matured),
+                "matured_principal": sum((item.amount_invested for item in matured), Decimal("0")),
+                "maturing_soon": len(maturing_soon),
+                "maturing_principal": sum((item.amount_invested for item in maturing_soon), Decimal("0")),
+                "as_of": today,
+            }
+        }
+        context.update(extra_context or {})
+        return super().changelist_view(request, extra_context=context)
 
 
 @admin.register(SavingsTransaction)
-class SavingsTransactionAdmin(ExportableAdminMixin, admin.ModelAdmin):
+class SavingsTransactionAdmin(ExportableAdminMixin, SavingsCycleSummaryAdminMixin, admin.ModelAdmin):
     list_display = (
         'id', 'user_profile', 'amount', 'transaction_type', 'receipt_number',
         'transaction_date',
@@ -167,7 +248,7 @@ class SavingsTransactionAdmin(ExportableAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(Investment)
-class InvestmentAdmin(ExportableAdminMixin, admin.ModelAdmin):
+class InvestmentAdmin(ExportableAdminMixin, SavingsInvestmentSummaryAdminMixin, admin.ModelAdmin):
     list_display = (
         'id', 'user_profile', 'amount_invested', 'investment_type', 'interest_rate',
         'start_date', 'maturity_date', 'status', 'days_until_maturity', 'daily_interest', 'total_interest_expected'
@@ -341,7 +422,7 @@ class InvestmentAdmin(ExportableAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(SavingsCycle)
-class SavingsCycleAdmin(admin.ModelAdmin):
+class SavingsCycleAdmin(SavingsCycleSummaryAdminMixin, admin.ModelAdmin):
     list_display = (
         "id",
         "user_profile",

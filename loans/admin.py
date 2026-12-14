@@ -1,5 +1,7 @@
 from django import forms
 from django.contrib import admin, messages
+from django.db.models import Count, Sum
+from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 
@@ -24,6 +26,53 @@ from .services import (
     record_bank_repayment,
     reject_application,
 )
+
+
+class LoanPortfolioSummaryAdminMixin:
+    change_list_template = "admin/loans/summary_change_list.html"
+
+    def changelist_view(self, request, extra_context=None):
+        today = timezone.localdate()
+        month_start = today.replace(day=1)
+        review_queue = LoanApplication.objects.filter(
+            status__in=(LoanApplication.Status.SUBMITTED, LoanApplication.Status.UNDER_REVIEW)
+        ).aggregate(count=Count("pk"), amount=Sum("amount_requested"))
+        open_loans = MemberLoan.objects.filter(
+            status__in=(MemberLoan.Status.ACTIVE, MemberLoan.Status.OVERDUE)
+        )
+        overdue = MemberLoan.objects.filter(status=MemberLoan.Status.OVERDUE).aggregate(
+            count=Count("pk"), outstanding=Sum("outstanding")
+        )
+        due_installments = LoanInstallment.objects.filter(
+            due_date__lte=today
+        ).exclude(status=LoanInstallment.Status.PAID).aggregate(
+            count=Count("pk"), amount=Sum("total_amount")
+        )
+        repayments = LoanRepayment.objects.filter(
+            posted_at__date__gte=month_start,
+            posted_at__date__lte=today,
+        ).aggregate(total=Sum("amount"))["total"] or 0
+        disbursed = MemberLoan.objects.filter(
+            disbursed_date__gte=month_start,
+            disbursed_date__lte=today,
+        ).aggregate(count=Count("pk"), total=Sum("net_disbursed_amount"))
+        context = {
+            "loan_admin_summary": {
+                "review_count": review_queue["count"],
+                "review_amount": f"UGX {review_queue['amount'] or 0:,.0f}",
+                "open_outstanding": f"UGX {open_loans.aggregate(total=Sum('outstanding'))['total'] or 0:,.0f}",
+                "overdue_count": overdue["count"],
+                "overdue_amount": f"UGX {overdue['outstanding'] or 0:,.0f}",
+                "due_installment_count": due_installments["count"],
+                "due_installment_amount": f"UGX {due_installments['amount'] or 0:,.0f}",
+                "monthly_repayments": f"UGX {repayments:,.0f}",
+                "monthly_disbursements": f"UGX {disbursed['total'] or 0:,.0f}",
+                "monthly_disbursement_count": disbursed["count"],
+                "as_of": today,
+            }
+        }
+        context.update(extra_context or {})
+        return super().changelist_view(request, extra_context=context)
 
 
 class LoanInstallmentInline(admin.TabularInline):
@@ -99,7 +148,7 @@ class MemberLoanAdminForm(forms.ModelForm):
 
 
 @admin.register(LoanApplication)
-class LoanApplicationAdmin(admin.ModelAdmin):
+class LoanApplicationAdmin(LoanPortfolioSummaryAdminMixin, admin.ModelAdmin):
     change_list_template = "admin/loans/loanapplication/change_list.html"
     change_form_template = "admin/loans/loanapplication/change_form.html"
     list_display = (
@@ -395,7 +444,7 @@ class LoanApplicationAdmin(admin.ModelAdmin):
 
 
 @admin.register(MemberLoan)
-class MemberLoanAdmin(admin.ModelAdmin):
+class MemberLoanAdmin(LoanPortfolioSummaryAdminMixin, admin.ModelAdmin):
     form = MemberLoanAdminForm
     list_display = (
         "reference",
@@ -585,7 +634,7 @@ class MemberLoanAdmin(admin.ModelAdmin):
 
 
 @admin.register(LoanRepayment)
-class LoanRepaymentAdmin(admin.ModelAdmin):
+class LoanRepaymentAdmin(LoanPortfolioSummaryAdminMixin, admin.ModelAdmin):
     list_display = (
         "posted_at",
         "loan",
@@ -699,7 +748,7 @@ class LoanRepaymentAdmin(admin.ModelAdmin):
 
 
 @admin.register(LoanOpsState)
-class LoanOpsStateAdmin(admin.ModelAdmin):
+class LoanOpsStateAdmin(LoanPortfolioSummaryAdminMixin, admin.ModelAdmin):
     list_display = ("id", "last_staff_digest_on")
     readonly_fields = ("last_staff_digest_on",)
 

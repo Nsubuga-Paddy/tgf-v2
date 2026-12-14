@@ -2200,6 +2200,7 @@ a {
   flex: 1;
 }
 
+
 .dcard-desc {
   margin-top: 0.7rem;
   font-size: 0.84rem;
@@ -8836,6 +8837,117 @@ a {
   text-align: center;
   box-shadow: var(--shadow);
   z-index: 5;
+}
+
+/* Fixed Savings Account — portfolio UI, styled to match the GWC / 52WSC pages. */
+.fs-page { display: grid; gap: 1rem; min-width: 0; }
+.fs-hero, .fs-stat-card, .fs-build-card, .fs-lot-card, .fs-activity-card {
+  background: var(--bg-elevated, var(--card)); border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: var(--shadow-sm, 0 8px 24px rgba(0,0,0,.06)); min-width: 0;
+}
+.fs-hero {
+  position: relative; display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap;
+  gap: 1rem; padding: 1.35rem 1.5rem 2.8rem;
+  background: radial-gradient(circle at top right, var(--brand-soft), transparent 42%), var(--bg-elevated, var(--card));
+}
+.fs-hero-copy { max-width: 48rem; }
+.fs-kicker { display: inline-flex; align-items: center; gap: .35rem; color: var(--brand); font-size: .69rem; font-weight: 800; letter-spacing: .08em; }
+.fs-hero h2 { margin: .45rem 0 0; color: var(--ink); font: 800 clamp(1.35rem, 2.5vw, 1.85rem)/1.2 var(--display); letter-spacing: -.025em; }
+.fs-hero p { margin: .4rem 0 0; color: var(--ink-faint); font-size: .9rem; line-height: 1.55; }
+.fs-account-box { min-width: 180px; padding: .65rem .8rem; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); text-align: right; }
+.fs-account-box small, .fs-account-box strong { display: block; }
+.fs-account-box small { color: var(--ink-faint); font-size: .72rem; }
+.fs-account-box strong { margin-top: .2rem; color: var(--brand); font-size: .9rem; }
+.fs-preview-note { position: absolute; left: 1.5rem; bottom: .85rem; display: flex; align-items: center; gap: .35rem; color: var(--ink-faint); font-size: .72rem; }
+.fs-preview-note svg { color: var(--brand); }
+.fs-notice { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .7rem .9rem; border: 1px solid color-mix(in srgb, var(--brand) 24%, var(--border)); border-radius: 12px; background: var(--brand-soft); color: var(--ink); font-size: .82rem; }
+.fs-notice button { display: grid; place-items: center; border: 0; background: transparent; color: var(--ink-faint); cursor: pointer; }
+.fs-stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .85rem; }
+.fs-stat-card { padding: .95rem; }
+.fs-stat-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-bottom: .65rem; }
+.fs-stat-head > span:first-child { color: var(--ink-faint); font-size: .73rem; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+.fs-icon { width: 35px; height: 35px; display: grid; place-items: center; border-radius: 50%; }
+.fs-icon.info { background: var(--info-bg); color: var(--info); }
+.fs-icon.locked { background: var(--brand-soft); color: var(--brand); }
+.fs-icon.success { background: var(--success-bg); color: var(--success); }
+.fs-icon.warning { background: var(--warning-bg); color: var(--warning); }
+.fs-stat-card > strong { display: block; margin-bottom: .28rem; color: var(--ink); font: 800 1.15rem/1.25 var(--display); overflow-wrap: anywhere; }
+.fs-stat-card > small { display: block; color: var(--ink-soft); font-size: .75rem; line-height: 1.45; }
+.fs-main-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, .85fr); gap: 1rem; align-items: start; }
+.fs-content-column { display: grid; gap: 1rem; min-width: 0; }
+.fs-build-card { padding: 1.25rem 1.35rem; overflow: hidden; background: linear-gradient(135deg, #1e293b 0%, #334155 54%, #c2410c 160%); color: #fff; border-color: rgba(255,255,255,.1); }
+.fs-build-top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.fs-build-card .fs-kicker { color: #fdba74; }
+.fs-build-card h3 { margin: .35rem 0 .2rem; font: 800 clamp(1.35rem, 2.5vw, 1.8rem)/1.25 var(--display); }
+.fs-build-card h3 span { color: rgba(255,255,255,.68); font-size: .9rem; font-weight: 600; }
+.fs-build-card p { margin: 0; color: rgba(255,255,255,.8); font-size: .82rem; }
+.fs-progress-icon { width: 48px; height: 48px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 14px; background: rgba(255,255,255,.12); color: #fdba74; }
+.fs-progress-track { height: 10px; margin-top: 1.25rem; border-radius: 999px; background: rgba(255,255,255,.18); overflow: hidden; }
+.fs-progress-track div { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #fb923c, #fbbf24); transition: width .25s ease; }
+.fs-progress-labels { display: flex; justify-content: space-between; gap: .5rem; margin-top: .38rem; color: rgba(255,255,255,.72); font-size: .68rem; }
+.fs-build-footer { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1.1rem; padding-top: .9rem; border-top: 1px solid rgba(255,255,255,.18); }
+.fs-build-footer p { display: flex; align-items: center; gap: .4rem; }
+.fs-build-footer p svg { flex: 0 0 auto; color: #86efac; }
+.fs-build-footer .btn { flex: 0 0 auto; }
+.fs-lots-section, .fs-activity-card { padding: 1.1rem; }
+.fs-section-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .7rem; margin-bottom: .8rem; }
+.fs-section-head h3 { margin: 0; color: var(--ink); font-size: 1rem; }
+.fs-section-head p { margin: .25rem 0 0; color: var(--ink-faint); font-size: .77rem; line-height: 1.45; }
+.fs-count { flex: 0 0 auto; padding: .24rem .6rem; border: 1px solid var(--border); border-radius: 999px; color: var(--ink-faint); font-size: .7rem; font-weight: 700; }
+.fs-lot-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: .75rem; }
+.fs-lot-card { padding: .9rem; box-shadow: none; }
+.fs-lot-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding-bottom: .65rem; border-bottom: 1px solid var(--border); }
+.fs-lot-id { display: inline-flex; align-items: center; gap: .3rem; color: var(--ink-faint); font-size: .69rem; font-weight: 800; letter-spacing: .05em; }
+.fs-status { display: inline-flex; align-items: center; gap: .3rem; padding: .22rem .52rem; border-radius: 999px; font-size: .65rem; font-weight: 800; text-transform: uppercase; }
+.fs-status > span { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.fs-status.is-active { background: #fffbeb; color: #92400e; }
+.fs-status.is-matured { background: #ecfdf5; color: #047857; }
+.fs-lot-amount { margin: .75rem 0; color: var(--ink); font: 800 1.3rem/1.15 var(--display); }
+.fs-lot-amount small { display: block; margin-top: .2rem; color: var(--ink-faint); font: 500 .68rem/1.2 var(--font); }
+.fs-lot-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; padding: .65rem; border-radius: 10px; background: var(--bg); }
+.fs-lot-metrics span, .fs-lot-metrics strong { display: block; }
+.fs-lot-metrics span { margin-bottom: .25rem; color: var(--ink-faint); font-size: .62rem; }
+.fs-lot-metrics strong { color: var(--ink); font-size: .78rem; }
+.fs-lot-dates { display: grid; gap: .45rem; margin-top: .7rem; }
+.fs-lot-dates span { display: flex; align-items: center; gap: .35rem; color: var(--ink-soft); font-size: .69rem; }
+.fs-lot-dates svg { flex: 0 0 auto; color: var(--brand); }
+.fs-activity-card { min-width: 0; }
+.fs-activity-card > .fs-section-head > svg { color: var(--brand); }
+.fs-activity-list { list-style: none; padding: 0; margin: 0; }
+.fs-activity-list li { display: grid; grid-template-columns: 31px minmax(0, 1fr); gap: .55rem; position: relative; padding: .75rem 0; border-bottom: 1px solid var(--border); }
+.fs-activity-list li:last-child { border-bottom: 0; }
+.fs-activity-icon { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--brand-soft); color: var(--brand); }
+.fs-activity-copy strong, .fs-activity-copy small { display: block; }
+.fs-activity-copy strong { color: var(--ink); font-size: .75rem; }
+.fs-activity-copy small { margin-top: .18rem; color: var(--ink-faint); font-size: .67rem; line-height: 1.4; }
+.fs-activity-list li > b { grid-column: 2; justify-self: start; color: var(--ink-soft); font-size: .7rem; }
+.fs-terms-box { margin-top: .75rem; padding: .8rem; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+.fs-terms-box h4 { display: flex; align-items: center; gap: .35rem; margin: 0 0 .45rem; color: var(--ink); font-size: .77rem; }
+.fs-terms-box h4 svg { color: var(--brand); }
+.fs-terms-box p { margin: .35rem 0 0; color: var(--ink-faint); font-size: .7rem; line-height: 1.5; }
+.fs-modal-backdrop { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 1rem; background: rgba(15,23,42,.56); }
+.fs-modal { position: relative; width: min(100%, 430px); padding: 1.5rem; border: 1px solid var(--border); border-radius: 18px; background: var(--bg-elevated, var(--card)); box-shadow: 0 24px 70px rgba(0,0,0,.24); }
+.fs-modal-close { position: absolute; top: .8rem; right: .8rem; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 9px; background: var(--bg); color: var(--ink-faint); cursor: pointer; }
+.fs-modal-icon { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px; background: var(--brand-soft); color: var(--brand); }
+.fs-modal h3 { margin: .8rem 0 .25rem; color: var(--ink); font-size: 1.15rem; }
+.fs-modal > p { margin: 0 0 1rem; color: var(--ink-faint); font-size: .82rem; }
+.fs-modal form > label { display: block; margin-bottom: .35rem; color: var(--ink-soft); font-size: .76rem; font-weight: 700; }
+.fs-modal input { width: 100%; min-height: 44px; padding: .6rem .7rem; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; }
+.fs-modal-hint { margin-top: .7rem; padding: .65rem; border-radius: 10px; background: var(--bg); color: var(--ink-faint); font-size: .72rem; line-height: 1.7; }
+.fs-modal-hint strong { color: var(--ink); }
+.fs-modal-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+@media (max-width: 1050px) { .fs-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fs-main-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) {
+  .fs-hero { padding: 1rem 1rem 2.8rem; }
+  .fs-preview-note { left: 1rem; }
+  .fs-account-box { width: 100%; text-align: left; }
+  .fs-stats-grid { gap: .6rem; }
+  .fs-stat-card { padding: .75rem; }
+  .fs-stat-card > strong { font-size: 1rem; }
+  .fs-build-card { padding: 1rem; }
+  .fs-build-footer { align-items: stretch; flex-direction: column; }
+  .fs-build-footer .btn { width: 100%; justify-content: center; }
+  .fs-lots-section, .fs-activity-card { padding: .85rem; }
 }
 
 .gwc-withdraw-tooltip::after {

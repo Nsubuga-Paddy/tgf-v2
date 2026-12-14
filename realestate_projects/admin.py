@@ -1,4 +1,7 @@
 from django.contrib import admin, messages
+from django.db.models import F, Sum
+from django.utils import timezone
+from decimal import Decimal
 
 from .models import (
     RealEstateProject,
@@ -7,6 +10,63 @@ from .models import (
     RealEstateProjectTransaction,
     RealEstateProjectActionRequest,
 )
+
+
+class RealEstateSummaryAdminMixin:
+    change_list_template = "admin/realestate_projects/change_list.html"
+
+    def changelist_view(self, request, extra_context=None):
+        payments_received = RealEstateProjectTransaction.objects.filter(
+            type=RealEstateProjectTransaction.TYPE_PAYMENT
+        ).aggregate(total=Sum("amount"))["total"] or Decimal("0")
+        running_projects = list(
+            RealEstateProject.objects.filter(status=RealEstateProject.STATUS_RUNNING)
+            .values_list("id", "vendor_total_amount")
+        )
+        running_ids = [project_id for project_id, _vendor_total in running_projects]
+        vendor_total = sum(
+            (amount or Decimal("0") for _project_id, amount in running_projects), Decimal("0")
+        )
+        running_payments = RealEstateProjectTransaction.objects.filter(
+            project_id__in=running_ids,
+            type=RealEstateProjectTransaction.TYPE_PAYMENT,
+        ).aggregate(total=Sum("amount"))["total"] or Decimal("0")
+        funding_pct = (running_payments / vendor_total * 100) if vendor_total > 0 else 0
+
+        latest_balances = {}
+        transaction_rows = RealEstateProjectTransaction.objects.order_by(
+            "project_id", "user_id", F("transaction_date").desc(nulls_last=True), "-created_at", "-pk"
+        ).values_list("project_id", "user_id", "balance_after")
+        for project_id, user_id, balance in transaction_rows.iterator():
+            key = (project_id, user_id)
+            if key not in latest_balances:
+                latest_balances[key] = max(Decimal(balance or 0), Decimal("0"))
+        outstanding_member_balances = sum(latest_balances.values(), Decimal("0"))
+        pending_actions = RealEstateProjectActionRequest.objects.filter(
+            status=RealEstateProjectActionRequest.STATUS_PENDING
+        ).aggregate(amount=Sum("amount"))
+        context = {
+            "realestate_admin_summary": {
+                "running_projects": RealEstateProject.objects.filter(
+                    status=RealEstateProject.STATUS_RUNNING
+                ).count(),
+                "payments_received": f"UGX {payments_received:,.0f}",
+                "outstanding_balances": f"UGX {outstanding_member_balances:,.0f}",
+                "pending_join_requests": RealEstateProjectJoinRequest.objects.filter(
+                    status=RealEstateProjectJoinRequest.STATUS_PENDING
+                ).count(),
+                "pending_action_requests": RealEstateProjectActionRequest.objects.filter(
+                    status=RealEstateProjectActionRequest.STATUS_PENDING
+                ).count(),
+                "pending_action_amount": f"UGX {pending_actions['amount'] or 0:,.0f}",
+                "funding_pct": f"{funding_pct:.1f}%",
+                "running_payments": f"UGX {running_payments:,.0f}",
+                "running_vendor_total": f"UGX {vendor_total:,.0f}",
+                "as_of": timezone.localdate(),
+            }
+        }
+        context.update(extra_context or {})
+        return super().changelist_view(request, extra_context=context)
 from .services import (
     process_refund_request,
     reject_refund_request,
@@ -15,7 +75,7 @@ from .services import (
 
 
 @admin.register(RealEstateProject)
-class RealEstateProjectAdmin(admin.ModelAdmin):
+class RealEstateProjectAdmin(RealEstateSummaryAdminMixin, admin.ModelAdmin):
     list_display = (
         "name",
         "location",
@@ -30,7 +90,7 @@ class RealEstateProjectAdmin(admin.ModelAdmin):
 
 
 @admin.register(RealEstateProjectJoinRequest)
-class RealEstateProjectJoinRequestAdmin(admin.ModelAdmin):
+class RealEstateProjectJoinRequestAdmin(RealEstateSummaryAdminMixin, admin.ModelAdmin):
     list_display = (
         "project",
         "user",
@@ -45,7 +105,7 @@ class RealEstateProjectJoinRequestAdmin(admin.ModelAdmin):
 
 
 @admin.register(RealEstateProjectInterest)
-class RealEstateProjectInterestAdmin(admin.ModelAdmin):
+class RealEstateProjectInterestAdmin(RealEstateSummaryAdminMixin, admin.ModelAdmin):
     list_display = ("project", "user", "created_at")
     list_filter = ("created_at",)
     autocomplete_fields = ("project", "user")
@@ -53,7 +113,7 @@ class RealEstateProjectInterestAdmin(admin.ModelAdmin):
 
 
 @admin.register(RealEstateProjectTransaction)
-class RealEstateProjectTransactionAdmin(admin.ModelAdmin):
+class RealEstateProjectTransactionAdmin(RealEstateSummaryAdminMixin, admin.ModelAdmin):
     list_display = (
         "project",
         "user",
@@ -70,7 +130,7 @@ class RealEstateProjectTransactionAdmin(admin.ModelAdmin):
 
 
 @admin.register(RealEstateProjectActionRequest)
-class RealEstateProjectActionRequestAdmin(admin.ModelAdmin):
+class RealEstateProjectActionRequestAdmin(RealEstateSummaryAdminMixin, admin.ModelAdmin):
     """
     Project-side requests. Refunds require admin approval before Main Account
     credit. Matured project transfers elsewhere (52WSC/CGF) are member-instant.

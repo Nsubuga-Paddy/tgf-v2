@@ -1,0 +1,24 @@
+<style>
+  .s52-summary-sticky { position: sticky; top: 0; z-index: 20; margin: 0 0 18px; padding: 8px 0 4px; background: var(--body-bg, #fff); }
+  .admin-summary-title { margin: 0 0 12px; color: var(--body-fg, #333); font-size: 18px; font-weight: 600; }
+  .s52-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .s52-summary-grid article { padding: 14px 16px; border: 1px solid var(--border-color, #ddd); border-radius: 8px; background: var(--body-bg, #fff); }
+  .s52-summary-grid span, .s52-summary-grid small { display: block; color: var(--body-quiet-color, #666); font-size: 12px; }
+  .s52-summary-grid strong { display: block; margin-top: 5px; font-size: 18px; }
+  .s52-summary-grid small { margin-top: 4px; }
+  .s52-summary-note { margin: 8px 0 0; color: var(--body-quiet-color, #666); font-size: 12px; }
+  @media (max-width: 900px) { .s52-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 540px) { .s52-summary-grid { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<section class="s52-summary-sticky" aria-label="52-week savings summary">
+  <h2 class="admin-summary-title">52-Week Savings Cycle Summary</h2>
+  <div class="s52-summary-grid">
+    <article><span>Active savings cycles</span><strong>{{ savings_52_admin_summary.active_cycles }}</strong><small>{{ savings_52_admin_summary.active_members }} members</small></article>
+    <article><span>Savings in active cycles</span><strong>UGX {{ savings_52_admin_summary.active_savings|floatformat:0 }}</strong></article>
+    <article><span>Average weeks funded</span><strong>{{ savings_52_admin_summary.average_weeks }} / 52</strong></article>
+    <article><span>Unallocated balance</span><strong>UGX {{ savings_52_admin_summary.unallocated_balance|floatformat:0 }}</strong></article>
+    <article><span>Cycles awaiting member decision</span><strong>{{ savings_52_admin_summary.awaiting_cycles }}</strong></article>
+    <article><span>Matured pot value</span><strong>UGX {{ savings_52_admin_summary.awaiting_value|floatformat:0 }}</strong></article>
+  </div>
+  <p class="s52-summary-note">Savings and cycle totals as of {{ savings_52_admin_summary.as_of }}.</p>
+</section>

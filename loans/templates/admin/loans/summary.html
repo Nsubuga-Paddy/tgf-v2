@@ -1,0 +1,24 @@
+<style>
+  .admin-summary-title { margin: 0 0 12px; color: var(--body-fg, #333); font-size: 18px; font-weight: 600; }
+  .loan-summary-sticky { position: sticky; top: 0; z-index: 20; margin: 0 0 18px; padding: 8px 0 4px; background: var(--body-bg, #fff); }
+  .loan-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .loan-summary-grid article { padding: 14px 16px; border: 1px solid var(--border-color, #ddd); border-radius: 8px; background: var(--body-bg, #fff); }
+  .loan-summary-grid span, .loan-summary-grid small { display: block; color: var(--body-quiet-color, #666); font-size: 12px; }
+  .loan-summary-grid strong { display: block; margin-top: 5px; font-size: 18px; }
+  .loan-summary-grid small { margin-top: 4px; }
+  .loan-summary-note { margin: 8px 0 0; color: var(--body-quiet-color, #666); font-size: 12px; }
+  @media (max-width: 900px) { .loan-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 540px) { .loan-summary-grid { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<section class="loan-summary-sticky" aria-label="Member loans dashboard summary">
+  <h2 class="admin-summary-title">Member Loans Summary</h2>
+  <div class="loan-summary-grid">
+    <article><span>Applications awaiting review</span><strong>{{ loan_admin_summary.review_count }}</strong><small>{{ loan_admin_summary.review_amount }} requested</small></article>
+    <article><span>Outstanding on open loans</span><strong>{{ loan_admin_summary.open_outstanding }}</strong></article>
+    <article><span>Overdue loan exposure</span><strong>{{ loan_admin_summary.overdue_amount }}</strong><small>{{ loan_admin_summary.overdue_count }} loans</small></article>
+    <article><span>Installments due or overdue</span><strong>{{ loan_admin_summary.due_installment_count }}</strong><small>{{ loan_admin_summary.due_installment_amount }} scheduled</small></article>
+    <article><span>Repayments received this month</span><strong>{{ loan_admin_summary.monthly_repayments }}</strong></article>
+    <article><span>Net loans disbursed this month</span><strong>{{ loan_admin_summary.monthly_disbursements }}</strong><small>{{ loan_admin_summary.monthly_disbursement_count }} loans</small></article>
+  </div>
+  <p class="loan-summary-note">Due installments use the saved schedule status and due dates. Month-to-date through {{ loan_admin_summary.as_of }}.</p>
+</section>

@@ -1,4 +1,6 @@
 from django.contrib import admin, messages
+from django.db.models import Count, Sum
+from django.utils import timezone
 
 from .models import (
     AdminMainAccountCredit,
@@ -16,8 +18,65 @@ from .services import (
 )
 
 
+class MainAccountSummaryAdminMixin:
+    change_list_template = "admin/main_account/change_list.html"
+
+    def changelist_view(self, request, extra_context=None):
+        today = timezone.localdate()
+        month_start = today.replace(day=1)
+        latest_balances = {}
+        latest_rows = MainAccountTransaction.objects.order_by(
+            "user_profile_id", "-created_at", "-pk"
+        ).values_list("user_profile_id", "balance_after")
+        for profile_id, balance in latest_rows.iterator():
+            latest_balances.setdefault(profile_id, balance or 0)
+
+        pending_by_profile = {
+            row["user_profile_id"]: row["total"] or 0
+            for row in MainAccountWithdrawal.objects.filter(
+                status=MainAccountWithdrawal.STATUS_PENDING
+            ).values("user_profile_id").annotate(total=Sum("amount"))
+        }
+        posted_total = sum(latest_balances.values())
+        available_total = sum(
+            (max(balance - pending_by_profile.get(profile_id, 0), 0)
+             for profile_id, balance in latest_balances.items()),
+            0,
+        )
+        pending = MainAccountWithdrawal.objects.filter(
+            status=MainAccountWithdrawal.STATUS_PENDING
+        ).aggregate(total=Sum("amount"), count=Count("pk"))
+        tx_month = MainAccountTransaction.objects.filter(
+            created_at__date__gte=month_start,
+            created_at__date__lte=today,
+        )
+        credits = tx_month.filter(direction=MainAccountTransaction.Direction.CREDIT).aggregate(
+            total=Sum("amount")
+        )["total"] or 0
+        debits = tx_month.filter(direction=MainAccountTransaction.Direction.DEBIT).aggregate(
+            total=Sum("amount")
+        )["total"] or 0
+        project_transfers = tx_month.filter(
+            category=MainAccountTransaction.Category.PROJECT_TRANSFER_IN
+        ).aggregate(total=Sum("amount"))["total"] or 0
+        context = {
+            "main_account_admin_summary": {
+                "posted_balances": f"UGX {posted_total:,.0f}",
+                "available_balances": f"UGX {available_total:,.0f}",
+                "pending_withdrawal_count": pending["count"],
+                "pending_withdrawals": f"UGX {pending['total'] or 0:,.0f}",
+                "monthly_credits": f"UGX {credits:,.0f}",
+                "monthly_debits": f"UGX {debits:,.0f}",
+                "project_transfers": f"UGX {project_transfers:,.0f}",
+                "as_of": today,
+            }
+        }
+        context.update(extra_context or {})
+        return super().changelist_view(request, extra_context=context)
+
+
 @admin.register(AdminMainAccountCredit)
-class AdminMainAccountCreditAdmin(admin.ModelAdmin):
+class AdminMainAccountCreditAdmin(MainAccountSummaryAdminMixin, admin.ModelAdmin):
     """Dedicated admin screen: credit ONE member's main account balance."""
 
     list_display = (
@@ -129,7 +188,7 @@ class AdminMainAccountCreditAdmin(admin.ModelAdmin):
 
 
 @admin.register(MainAccountTransaction)
-class MainAccountTransactionAdmin(admin.ModelAdmin):
+class MainAccountTransactionAdmin(MainAccountSummaryAdminMixin, admin.ModelAdmin):
     """Append-only ledger. Prefer 'Credit member main account' for simple credits."""
 
     list_display = (
@@ -247,7 +306,7 @@ class MainAccountTransactionAdmin(admin.ModelAdmin):
 
 
 @admin.register(MainAccountWithdrawal)
-class MainAccountWithdrawalAdmin(admin.ModelAdmin):
+class MainAccountWithdrawalAdmin(MainAccountSummaryAdminMixin, admin.ModelAdmin):
     list_display = (
         "created_at",
         "member_full_name",
@@ -545,7 +604,7 @@ class MainAccountWithdrawalAdmin(admin.ModelAdmin):
 
 
 @admin.register(ProjectTransferToMainAccount)
-class ProjectTransferToMainAccountAdmin(admin.ModelAdmin):
+class ProjectTransferToMainAccountAdmin(MainAccountSummaryAdminMixin, admin.ModelAdmin):
     """
     Audit view of completed matured-project credits into Main Account.
 
@@ -617,7 +676,7 @@ class ProjectTransferToMainAccountAdmin(admin.ModelAdmin):
 
 
 @admin.register(ProjectTransferRequest)
-class ProjectTransferRequestAdmin(admin.ModelAdmin):
+class ProjectTransferRequestAdmin(MainAccountSummaryAdminMixin, admin.ModelAdmin):
     """Legacy approval queue — retained for history only."""
 
     list_display = (

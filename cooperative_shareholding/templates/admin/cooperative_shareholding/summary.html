@@ -1,0 +1,78 @@
+<style>
+  .admin-summary-title { margin: 0 0 12px; color: var(--body-fg, #333); font-size: 18px; font-weight: 600; }
+  .cooperative-summary-sticky {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    margin: 0 0 18px;
+    padding: 8px 0 4px;
+    background: var(--body-bg, #fff);
+  }
+  .cooperative-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .cooperative-summary-grid article {
+    padding: 14px 16px;
+    border: 1px solid var(--border-color, #ddd);
+    border-radius: 8px;
+    background: var(--body-bg, #fff);
+  }
+  .cooperative-summary-grid span {
+    display: block;
+    color: var(--body-quiet-color, #666);
+    font-size: 12px;
+  }
+  .cooperative-summary-grid strong {
+    display: block;
+    margin-top: 5px;
+    font-size: 18px;
+  }
+  .cooperative-summary-grid small {
+    display: block;
+    margin-top: 4px;
+    color: var(--body-quiet-color, #666);
+  }
+  .cooperative-summary-notes {
+    margin: 8px 0 0;
+    color: var(--body-quiet-color, #666);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  @media (max-width: 900px) {
+    .cooperative-summary-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 540px) {
+    .cooperative-summary-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
+
+<section class="cooperative-summary-sticky" aria-label="Cooperative Shareholding dashboard summary">
+  <h2 class="admin-summary-title">Cooperative Shareholding Summary</h2>
+  <div class="cooperative-summary-grid">
+    <article><span>Members with shares</span><strong>{{ cooperative_shareholding_admin_summary.members }}</strong></article>
+    <article><span>Total shares held</span><strong>{{ cooperative_shareholding_admin_summary.shares }}</strong></article>
+    <article><span>Current portfolio value</span><strong>{{ cooperative_shareholding_admin_summary.portfolio_value }}</strong></article>
+    <article><span>Total amount invested</span><strong>{{ cooperative_shareholding_admin_summary.historical_investment }}</strong></article>
+    <article><span>Expected dividends</span><strong>{{ cooperative_shareholding_admin_summary.expected_dividends }}</strong></article>
+    <article>
+      <span>Pending dividend requests</span>
+      <strong>{{ cooperative_shareholding_admin_summary.pending_count }} requests</strong>
+      <small>{{ cooperative_shareholding_admin_summary.pending_amount }} awaiting review</small>
+    </article>
+  </div>
+  <p class="cooperative-summary-notes">
+    Expected dividends use current member rates and dividend-eligible lots. Dividend allocations fulfilled to date:
+    {{ cooperative_shareholding_admin_summary.disbursed_total }}
+    {% if cooperative_shareholding_admin_summary.disbursements_by_type %}
+      ({% for item in cooperative_shareholding_admin_summary.disbursements_by_type %}{% if not forloop.first %}; {% endif %}{{ item.label }}: {{ item.amount }}{% endfor %})
+    {% endif %}
+    · Certificates pending issuance: {{ cooperative_shareholding_admin_summary.pending_certificates }}
+    · Portfolio totals as of {{ cooperative_shareholding_admin_summary.as_of }}.
+  </p>
+</section>

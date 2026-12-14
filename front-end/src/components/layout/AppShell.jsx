@@ -9,6 +9,7 @@ import {
   HelpCircle,
   Home,
   LayoutGrid,
+  LockKeyhole,
   LogOut,
   Menu,
   Moon,
@@ -31,6 +32,7 @@ const NAV = [
   { id: 'home', label: 'Home', icon: Home, to: '/' },
   { id: 'projects', label: 'My Projects', icon: LayoutGrid, hash: 'projects' },
   { id: 'retirement', label: 'Retirement Savings', icon: Clock3, to: '/retirement' },
+  { id: 'fixed-savings', label: 'Fixed Savings', icon: LockKeyhole, to: '/projects/fixed-savings' },
   { id: 'bereavement', label: 'Bereavement Fund', icon: Shield, to: '/bereavement' },
   { id: 'hardware', label: 'MCS Hardware', icon: Wrench, to: '/hardware' },
   { id: 'loans', label: 'Member Loans', icon: HandCoins, to: '/loans' },
@@ -73,6 +75,8 @@ export default function AppShell({ children, title = 'Home' }) {
           ? 'hardware'
           : location.pathname.startsWith('/loans')
             ? 'loans'
+            : location.pathname.startsWith('/projects/fixed-savings')
+              ? 'fixed-savings'
             : location.pathname.startsWith('/projects/')
               ? 'projects'
               : location.pathname.startsWith('/profile')
@@ -191,6 +195,8 @@ export default function AppShell({ children, title = 'Home' }) {
         ? 'MCS Hardware'
         : location.pathname.startsWith('/loans')
           ? 'Member Loans'
+        : location.pathname.startsWith('/projects/fixed-savings')
+          ? 'Fixed Savings Account'
           : location.pathname.startsWith('/projects/52wsc')
             ? '52 Weeks Saving Challenge'
             : location.pathname.startsWith('/projects/gwc')
@@ -219,6 +225,8 @@ export default function AppShell({ children, title = 'Home' }) {
         ? 'Cooperative hardware and member supplies'
         : location.pathname.startsWith('/loans')
           ? 'Eligibility, active loans, and repayments'
+        : location.pathname.startsWith('/projects/fixed-savings')
+          ? 'Build UGX 1.2M savings lots · 15% annual interest'
     : location.pathname.startsWith('/projects/52wsc')
       ? 'Track personal 52WSC savings, targets, fixed savings, and history'
     : location.pathname.startsWith('/projects/gwc')

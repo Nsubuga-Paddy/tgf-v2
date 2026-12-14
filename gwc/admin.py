@@ -6,11 +6,58 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.contrib import admin, messages
+from django.db.models import Sum
 from django.utils import timezone
 from django.utils.html import format_html
 
 from .models import GWCDepositActivity, GWCFixedDeposit, GWCInterestRedemption
-from .services import monthly_interest_ledger
+from .services import deposit_to_display, monthly_interest_ledger
+
+
+class GWCPortfolioSummaryAdminMixin:
+    change_list_template = "admin/gwc/change_list.html"
+
+    def changelist_view(self, request, extra_context=None):
+        today = timezone.localdate()
+        deposits = list(GWCFixedDeposit.objects.all())
+        eligible = [
+            deposit for deposit in deposits
+            if deposit.status in (GWCFixedDeposit.Status.ACTIVE, GWCFixedDeposit.Status.MATURED)
+        ]
+        rows = {deposit.pk: deposit_to_display(deposit, as_of=today) for deposit in eligible}
+        active = [
+            deposit for deposit in eligible
+            if deposit.status == GWCFixedDeposit.Status.ACTIVE and deposit.maturity_date > today
+        ]
+        maturing_soon = [
+            deposit for deposit in active
+            if 0 <= (deposit.maturity_date - today).days <= 30
+        ]
+        matured_pending = [deposit for deposit in eligible if deposit.maturity_date <= today]
+        redeemable_balance = sum(
+            (rows[deposit.pk]["interest_ledger"]["redeemable"] for deposit in eligible
+             if deposit.redeemable_monthly_interest),
+            Decimal("0"),
+        )
+        redeemed_total = GWCInterestRedemption.objects.aggregate(
+            total=Sum("amount")
+        )["total"] or Decimal("0")
+        context = {
+            "gwc_admin_summary": {
+                "active_principal": sum((deposit.principal_amount for deposit in active), Decimal("0")),
+                "accrued_interest": sum((rows[d.pk]["accrued_interest"] for d in eligible), Decimal("0")),
+                "projected_maturity": sum((rows[d.pk]["projected_maturity_amount"] for d in eligible), Decimal("0")),
+                "maturing_soon_count": len(maturing_soon),
+                "maturing_soon_principal": sum((d.principal_amount for d in maturing_soon), Decimal("0")),
+                "matured_count": len(matured_pending),
+                "matured_principal": sum((d.principal_amount for d in matured_pending), Decimal("0")),
+                "redeemable_interest": redeemable_balance,
+                "interest_redeemed": redeemed_total,
+                "as_of": today,
+            }
+        }
+        context.update(extra_context or {})
+        return super().changelist_view(request, extra_context=context)
 
 
 class GWCDepositActivityInline(admin.TabularInline):
@@ -36,7 +83,7 @@ class GWCInterestRedemptionInline(admin.TabularInline):
 
 
 @admin.register(GWCFixedDeposit)
-class GWCFixedDepositAdmin(admin.ModelAdmin):
+class GWCFixedDepositAdmin(GWCPortfolioSummaryAdminMixin, admin.ModelAdmin):
     list_display = (
         "deposit_id",
         "member_display",
@@ -225,7 +272,7 @@ class GWCFixedDepositAdmin(admin.ModelAdmin):
 
 
 @admin.register(GWCInterestRedemption)
-class GWCInterestRedemptionAdmin(admin.ModelAdmin):
+class GWCInterestRedemptionAdmin(GWCPortfolioSummaryAdminMixin, admin.ModelAdmin):
     list_display = (
         "id",
         "deposit",

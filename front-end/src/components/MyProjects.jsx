@@ -3,9 +3,16 @@ import { useMember } from '../context/MemberContext'
 import { formatUGX } from '../utils/format'
 import ProjectIcon from './ProjectIcon'
 
+const isFixedSavingsProject = (project) => {
+  const id = String(project.id || '').toLowerCase()
+  const label = String(project.name || project.title || '').toLowerCase()
+  return ['fsa', 'fixed_savings', 'fixed-savings'].includes(id) || label.includes('fixed savings')
+}
+
 export default function MyProjects() {
   const navigate = useNavigate()
   const { myProjects, addToast } = useMember()
+  const dashboardProjects = myProjects.filter((project) => !isFixedSavingsProject(project))
 
   const openProject = (project) => {
     if (project.id === '52wsc') {
@@ -37,13 +44,13 @@ export default function MyProjects() {
       <div className="section-head">
         <div>
           <h2>My projects</h2>
-          <p className="section-note">Only initiatives you belong to · Open a project to contribute</p>
+          <p className="section-note">Your projects</p>
         </div>
-        <span className="count">{myProjects.length}</span>
+        <span className="count">{dashboardProjects.length}</span>
       </div>
 
       <div className="project-list">
-        {myProjects.map((project) => (
+        {dashboardProjects.map((project) => (
           <article key={project.id} className="pcard">
             <div className="pcard-body">
               <div className="pcard-top">

@@ -613,12 +613,14 @@ def contribute_from_main_account(
     entry = RetirementLedgerEntry.objects.create(
         account=account,
         entry_type=RetirementLedgerEntry.EntryType.CONTRIBUTION,
+        entry_source=RetirementLedgerEntry.EntrySource.MAIN_ACCOUNT,
         amount=amount,
         entry_date=today,
         balance_after=new_balance,
         reference=main_tx.reference,
         notes=note_text,
         main_account_transaction=main_tx,
+        created_by=created_by or profile.user,
     )
 
     MemberNotification.objects.create(
@@ -647,6 +649,61 @@ def contribute_from_main_account(
             lazy_accrue=False,
         ),
     }
+
+
+@transaction.atomic
+def record_admin_contribution(
+    account: RetirementAccount,
+    amount,
+    *,
+    actor,
+    reference: str = "",
+    notes: str = "",
+    contribution_date: date | None = None,
+) -> RetirementLedgerEntry:
+    """Record a confirmed external deposit posted by an administrator."""
+    account = RetirementAccount.objects.select_for_update().get(pk=account.pk)
+    if account.status != RetirementAccount.Status.ACTIVE:
+        raise ValueError("This retirement account is closed.")
+
+    amount = _q(amount)
+    if amount <= ZERO:
+        raise ValueError("Enter a valid contribution amount.")
+
+    today = timezone.localdate()
+    entry_date = contribution_date or today
+    if entry_date > today:
+        raise ValueError("A contribution date cannot be in the future.")
+
+    latest = account.entries.order_by("-entry_date", "-created_at", "-pk").first()
+    if latest and entry_date < latest.entry_date:
+        raise ValueError("Admin contributions cannot be backdated before the latest ledger entry.")
+    if account.last_interest_date and entry_date < account.last_interest_date:
+        raise ValueError("Admin contributions cannot be backdated before interest has been posted.")
+
+    accrue_account_through(account, entry_date)
+    account.refresh_from_db()
+
+    new_balance = _q(account.cash_balance + amount)
+    account.cash_balance = new_balance
+    account.total_contributed = _q(account.total_contributed + amount)
+    if account.opened_on is None:
+        account.opened_on = entry_date
+    account.save(
+        update_fields=["cash_balance", "total_contributed", "opened_on", "updated_at"]
+    )
+
+    return RetirementLedgerEntry.objects.create(
+        account=account,
+        entry_type=RetirementLedgerEntry.EntryType.CONTRIBUTION,
+        entry_source=RetirementLedgerEntry.EntrySource.ADMIN,
+        amount=amount,
+        entry_date=entry_date,
+        balance_after=new_balance,
+        reference=(reference or "").strip(),
+        notes=(notes or "").strip(),
+        created_by=actor,
+    )
 
 
 @transaction.atomic
@@ -707,6 +764,7 @@ def accrue_account_for_date(account: RetirementAccount, on_date: date) -> Decima
     RetirementLedgerEntry.objects.create(
         account=account,
         entry_type=RetirementLedgerEntry.EntryType.INTEREST,
+        entry_source=RetirementLedgerEntry.EntrySource.AUTOMATIC,
         amount=interest,
         entry_date=on_date,
         balance_after=new_balance,

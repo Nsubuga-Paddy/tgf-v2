@@ -86,6 +86,11 @@ class RetirementLedgerEntry(models.Model):
         CONTRIBUTION = "contribution", "Contribution"
         INTEREST = "interest", "Daily interest"
 
+    class EntrySource(models.TextChoices):
+        MAIN_ACCOUNT = "main_account", "Member · Main Account"
+        ADMIN = "admin", "Admin recorded"
+        AUTOMATIC = "automatic", "Automatic interest"
+
     account = models.ForeignKey(
         RetirementAccount,
         on_delete=models.CASCADE,
@@ -95,6 +100,12 @@ class RetirementLedgerEntry(models.Model):
         max_length=20,
         choices=EntryType.choices,
         db_index=True,
+    )
+    entry_source = models.CharField(
+        max_length=20,
+        choices=EntrySource.choices,
+        db_index=True,
+        default=EntrySource.AUTOMATIC,
     )
     amount = models.DecimalField(max_digits=16, decimal_places=2)
     entry_date = models.DateField(db_index=True)
@@ -107,6 +118,13 @@ class RetirementLedgerEntry(models.Model):
         null=True,
         blank=True,
         related_name="retirement_ledger_entries",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="retirement_ledger_entries_recorded",
     )
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
 
@@ -128,3 +146,17 @@ class RetirementLedgerEntry(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_entry_type_display()} {self.amount} on {self.entry_date}"
+
+
+class RetirementInterestLedgerEntry(RetirementLedgerEntry):
+    class Meta:
+        proxy = True
+        verbose_name = "Daily interest ledger entry"
+        verbose_name_plural = "Daily interest ledger"
+
+
+class RetirementContributionLedgerEntry(RetirementLedgerEntry):
+    class Meta:
+        proxy = True
+        verbose_name = "Retirement contribution"
+        verbose_name_plural = "Retirement contributions ledger"

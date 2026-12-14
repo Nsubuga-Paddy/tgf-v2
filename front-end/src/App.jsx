@@ -26,6 +26,7 @@ import SessionTimeoutBanner from './components/SessionTimeoutBanner'
 import TinUpdatePrompt from './components/TinUpdatePrompt'
 import { useAuth } from './context/AuthContext'
 import GenerationalWealth from './pages/GenerationalWealth'
+import FixedSavings from './pages/FixedSavings'
 import Notifications from './pages/Notifications'
 import Savings52Challenge from './pages/Savings52Challenge'
 import SignUp from './pages/SignUp'
@@ -79,6 +80,7 @@ export default function App() {
       <Route path="/notifications/:notificationId" element={<RequireAuth><Notifications /></RequireAuth>} />
       <Route path="/projects/52wsc" element={<RequireAuth><Savings52Challenge /></RequireAuth>} />
       <Route path="/projects/gwc" element={<RequireAuth><GenerationalWealth /></RequireAuth>} />
+      <Route path="/projects/fixed-savings" element={<RequireAuth><FixedSavings /></RequireAuth>} />
       <Route path="/projects/cgf" element={<RequireAuth><CgfDashboard /></RequireAuth>} />
       <Route path="/projects/cgf/investment" element={<RequireAuth><CgfInvestment /></RequireAuth>} />
       <Route path="/projects/cgf/transactions" element={<RequireAuth><CgfTransactions /></RequireAuth>} />

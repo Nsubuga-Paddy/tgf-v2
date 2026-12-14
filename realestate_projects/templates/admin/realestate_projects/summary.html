@@ -1,0 +1,24 @@
+<style>
+  .admin-summary-title { margin: 0 0 12px; color: var(--body-fg, #333); font-size: 18px; font-weight: 600; }
+  .re-summary-sticky { position: sticky; top: 0; z-index: 20; margin: 0 0 18px; padding: 8px 0 4px; background: var(--body-bg, #fff); }
+  .re-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .re-summary-grid article { padding: 14px 16px; border: 1px solid var(--border-color, #ddd); border-radius: 8px; background: var(--body-bg, #fff); }
+  .re-summary-grid span, .re-summary-grid small { display: block; color: var(--body-quiet-color, #666); font-size: 12px; }
+  .re-summary-grid strong { display: block; margin-top: 5px; font-size: 18px; }
+  .re-summary-grid small { margin-top: 4px; }
+  .re-summary-note { margin: 8px 0 0; color: var(--body-quiet-color, #666); font-size: 12px; }
+  @media (max-width: 900px) { .re-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 540px) { .re-summary-grid { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<section class="re-summary-sticky" aria-label="Real Estate Projects dashboard summary">
+  <h2 class="admin-summary-title">Real Estate Projects Summary</h2>
+  <div class="re-summary-grid">
+    <article><span>Running projects</span><strong>{{ realestate_admin_summary.running_projects }}</strong></article>
+    <article><span>Member payments recorded</span><strong>{{ realestate_admin_summary.payments_received }}</strong></article>
+    <article><span>Outstanding member balances</span><strong>{{ realestate_admin_summary.outstanding_balances }}</strong></article>
+    <article><span>Pending join requests</span><strong>{{ realestate_admin_summary.pending_join_requests }}</strong></article>
+    <article><span>Pending project action requests</span><strong>{{ realestate_admin_summary.pending_action_requests }}</strong><small>{{ realestate_admin_summary.pending_action_amount }} requested</small></article>
+    <article><span>Running project funding progress</span><strong>{{ realestate_admin_summary.funding_pct }}</strong><small>{{ realestate_admin_summary.running_payments }} recorded · {{ realestate_admin_summary.running_vendor_total }} vendor total</small></article>
+  </div>
+  <p class="re-summary-note">Payment receipts exclude refunds and adjustments. Funding progress compares recorded member payments with recorded vendor totals; it does not confirm vendor disbursement. As of {{ realestate_admin_summary.as_of }}.</p>
+</section>

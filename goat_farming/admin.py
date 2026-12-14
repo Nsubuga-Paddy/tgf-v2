@@ -1,8 +1,10 @@
 from django.contrib import admin
-from django.db.models import Sum
+from django.db.models import DecimalField, ExpressionWrapper, F, Sum
+from django.utils import timezone
 from django.utils.html import format_html
 from django.urls import reverse
 from django.utils.safestring import mark_safe
+from decimal import Decimal
 
 from .models import (
     Farm, ManagementFeeTier, InvestmentPackage,
@@ -10,8 +12,48 @@ from .models import (
 )
 from core.admin_base import ExportableAdminMixin
 
+
+class CommercialGoatSummaryAdminMixin:
+    change_list_template = "admin/goat_farming/change_list.html"
+
+    def changelist_view(self, request, extra_context=None):
+        payments_received = Payment.objects.aggregate(total=Sum("amount"))["total"] or Decimal("0")
+        balance_expression = ExpressionWrapper(
+            F("total_amount") - F("amount_paid"),
+            output_field=DecimalField(max_digits=14, decimal_places=2),
+        )
+        outstanding_balances = PackagePurchase.objects.filter(
+            status__in=("pending", "partial"),
+            total_amount__gt=F("amount_paid"),
+        ).aggregate(total=Sum(balance_expression))["total"] or Decimal("0")
+        from goat_farming.services import purchase_cycle_goats, unsettled_matured_purchases
+
+        matured_purchases = unsettled_matured_purchases(None)
+        matured_goats = sum(purchase_cycle_goats(purchase) for purchase in matured_purchases)
+        active_herds = UserFarmAccount.objects.filter(is_active=True, current_goats__gt=0)
+        pending_requests = CGFActionRequest.objects.filter(status="pending")
+        pending_goats = pending_requests.aggregate(total=Sum("goats_count"))["total"] or 0
+        context = {
+            "commercial_goat_admin_summary": {
+                "payments_received": f"UGX {payments_received:,.0f}",
+                "outstanding_balances": f"UGX {outstanding_balances:,.0f}",
+                "matured_cycles": len(matured_purchases),
+                "matured_goats": matured_goats,
+                "current_goats": UserFarmAccount.objects.filter(is_active=True).aggregate(
+                    total=Sum("current_goats")
+                )["total"] or 0,
+                "members_with_goats": active_herds.values("user_id").distinct().count(),
+                "pending_requests": pending_requests.count(),
+                "pending_goats": pending_goats,
+                "as_of": timezone.localdate(),
+            }
+        }
+        context.update(extra_context or {})
+        return super().changelist_view(request, extra_context=context)
+
+
 @admin.register(Farm)
-class FarmAdmin(ExportableAdminMixin, admin.ModelAdmin):
+class FarmAdmin(ExportableAdminMixin, CommercialGoatSummaryAdminMixin, admin.ModelAdmin):
     list_display = ['name', 'location', 'capacity_display', 'current_goats_display', 'available_capacity_display', 'is_active']
     list_filter = ['is_active']
     search_fields = ['name', 'location']
@@ -34,7 +76,7 @@ class FarmAdmin(ExportableAdminMixin, admin.ModelAdmin):
     available_capacity_display.short_description = 'Available Space'
 
 @admin.register(ManagementFeeTier)
-class ManagementFeeTierAdmin(ExportableAdminMixin, admin.ModelAdmin):
+class ManagementFeeTierAdmin(ExportableAdminMixin, CommercialGoatSummaryAdminMixin, admin.ModelAdmin):
     list_display = ['goat_range', 'annual_fee_display']
     ordering = ['min_goats']
     
@@ -46,7 +88,7 @@ class ManagementFeeTierAdmin(ExportableAdminMixin, admin.ModelAdmin):
     annual_fee_display.short_description = 'Annual Fee'
 
 @admin.register(InvestmentPackage)
-class InvestmentPackageAdmin(ExportableAdminMixin, admin.ModelAdmin):
+class InvestmentPackageAdmin(ExportableAdminMixin, CommercialGoatSummaryAdminMixin, admin.ModelAdmin):
     list_display = [
         'name',
         'goat_count',
@@ -96,7 +138,7 @@ class PaymentInline(admin.TabularInline):
     fields = ['receipt_prefix', 'receipt_suffix', 'receipt_number', 'amount', 'payment_method', 'payment_date', 'created_at']
 
 @admin.register(PackagePurchase)
-class PackagePurchaseAdmin(ExportableAdminMixin, admin.ModelAdmin):
+class PackagePurchaseAdmin(ExportableAdminMixin, CommercialGoatSummaryAdminMixin, admin.ModelAdmin):
     list_display = [
         'user', 'farm', 'package', 'total_amount_display',
         'amount_paid_display', 'balance_due_display', 'payment_status',
@@ -210,7 +252,7 @@ class PackagePurchaseAdmin(ExportableAdminMixin, admin.ModelAdmin):
     allocate_goats_action.short_description = 'Allocate goats to accounts'
 
 @admin.register(UserFarmAccount)
-class UserFarmAccountAdmin(ExportableAdminMixin, admin.ModelAdmin):
+class UserFarmAccountAdmin(ExportableAdminMixin, CommercialGoatSummaryAdminMixin, admin.ModelAdmin):
     list_display = [
         'user_display', 'farm', 'current_goats', 'expected_kids', 'is_active',
         'created_at', 'nearest_matures_on_display',
@@ -260,7 +302,7 @@ class UserFarmAccountAdmin(ExportableAdminMixin, admin.ModelAdmin):
     nearest_matures_on_display.short_description = 'Nearest matures on'
 
 @admin.register(Payment)
-class PaymentAdmin(ExportableAdminMixin, admin.ModelAdmin):
+class PaymentAdmin(ExportableAdminMixin, CommercialGoatSummaryAdminMixin, admin.ModelAdmin):
     list_display = ['receipt_number', 'purchase_info', 'amount_display', 'payment_method', 'payment_date']
     list_filter = ['payment_method', 'payment_date']
     search_fields = ['receipt_number', 'purchase__user__user__username']
@@ -299,7 +341,7 @@ class PaymentAdmin(ExportableAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(CGFActionRequest)
-class CGFActionRequestAdmin(ExportableAdminMixin, admin.ModelAdmin):
+class CGFActionRequestAdmin(ExportableAdminMixin, CommercialGoatSummaryAdminMixin, admin.ModelAdmin):
     list_display = [
         'user_full_name',
         'phone_display',

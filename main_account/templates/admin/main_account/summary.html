@@ -1,0 +1,24 @@
+<style>
+  .admin-summary-title { margin: 0 0 12px; color: var(--body-fg, #333); font-size: 18px; font-weight: 600; }
+  .main-account-summary-sticky { position: sticky; top: 0; z-index: 20; margin: 0 0 18px; padding: 8px 0 4px; background: var(--body-bg, #fff); }
+  .main-account-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .main-account-summary-grid article { padding: 14px 16px; border: 1px solid var(--border-color, #ddd); border-radius: 8px; background: var(--body-bg, #fff); }
+  .main-account-summary-grid span, .main-account-summary-grid small { display: block; color: var(--body-quiet-color, #666); font-size: 12px; }
+  .main-account-summary-grid strong { display: block; margin-top: 5px; font-size: 18px; }
+  .main-account-summary-grid small { margin-top: 4px; }
+  .main-account-summary-note { margin: 8px 0 0; color: var(--body-quiet-color, #666); font-size: 12px; }
+  @media (max-width: 900px) { .main-account-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 540px) { .main-account-summary-grid { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<section class="main-account-summary-sticky" aria-label="Main Account dashboard summary">
+  <h2 class="admin-summary-title">Main Account Summary</h2>
+  <div class="main-account-summary-grid">
+    <article><span>Total posted member balances</span><strong>{{ main_account_admin_summary.posted_balances }}</strong></article>
+    <article><span>Available member balances</span><strong>{{ main_account_admin_summary.available_balances }}</strong></article>
+    <article><span>Pending withdrawals</span><strong>{{ main_account_admin_summary.pending_withdrawals }}</strong><small>{{ main_account_admin_summary.pending_withdrawal_count }} requests</small></article>
+    <article><span>Credits this month</span><strong>{{ main_account_admin_summary.monthly_credits }}</strong></article>
+    <article><span>Debits this month</span><strong>{{ main_account_admin_summary.monthly_debits }}</strong></article>
+    <article><span>Project transfers in this month</span><strong>{{ main_account_admin_summary.project_transfers }}</strong></article>
+  </div>
+  <p class="main-account-summary-note">These figures summarize member ledger balances, not reconciled bank cash. Month-to-date through {{ main_account_admin_summary.as_of }}.</p>
+</section>
