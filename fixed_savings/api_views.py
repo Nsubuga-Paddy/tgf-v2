@@ -65,13 +65,17 @@ class FixedSavingsAPIView(APIView):
         ]
 
         activity = []
-        for contribution in contributions.select_related("lot").order_by(
-            "-transaction_date", "-pk"
-        )[:20]:
+        recent_contributions = sorted(
+            contributions.select_related("lot")
+            .prefetch_related("date_corrections"),
+            key=lambda item: (item.effective_transaction_date, item.pk),
+            reverse=True,
+        )
+        for contribution in recent_contributions[:20]:
             activity.append(
                 {
                     "id": f"deposit-{contribution.pk}",
-                    "date": contribution.transaction_date.isoformat(),
+                    "date": contribution.effective_transaction_date.isoformat(),
                     "title": (
                         "Contribution from Main Account"
                         if contribution.source == FixedSavingsContribution.Source.MAIN_ACCOUNT

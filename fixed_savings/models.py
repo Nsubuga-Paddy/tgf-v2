@@ -180,4 +180,36 @@ class FixedSavingsContribution(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.user_profile} · UGX {self.amount:,.2f} · {self.transaction_date}"
+        return f"{self.user_profile} · UGX {self.amount:,.2f} · {self.effective_transaction_date}"
+
+    @property
+    def effective_transaction_date(self):
+        correction = self.date_corrections.all().first()
+        return correction.corrected_date if correction else self.transaction_date
+
+
+class FixedSavingsContributionDateCorrection(models.Model):
+    """Append-only audit record for a correction to a contribution's effective date."""
+
+    contribution = models.ForeignKey(
+        FixedSavingsContribution,
+        on_delete=models.PROTECT,
+        related_name="date_corrections",
+    )
+    previous_date = models.DateField()
+    corrected_date = models.DateField()
+    reason = models.TextField()
+    corrected_at = models.DateTimeField(default=timezone.now)
+    corrected_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="fixed_savings_contribution_date_corrections",
+    )
+
+    class Meta:
+        ordering = ("-corrected_at", "-pk")
+
+    def __str__(self):
+        return f"Contribution {self.contribution_id}: {self.previous_date} → {self.corrected_date}"

@@ -1,5 +1,5 @@
 <style>
-  .s52-summary-sticky { position: sticky; top: 0; z-index: 20; margin: 0 0 18px; padding: 8px 0 4px; background: var(--body-bg, #fff); }
+  .s52-summary { margin: 0 0 18px; padding: 8px 0 4px; background: var(--body-bg, #fff); }
   .admin-summary-title { margin: 0 0 12px; color: var(--body-fg, #333); font-size: 18px; font-weight: 600; }
   .s52-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .s52-summary-grid article { padding: 14px 16px; border: 1px solid var(--border-color, #ddd); border-radius: 8px; background: var(--body-bg, #fff); }
@@ -10,7 +10,7 @@
   @media (max-width: 900px) { .s52-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 540px) { .s52-summary-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
-<section class="s52-summary-sticky" aria-label="52-week investments summary">
+<section class="s52-summary" aria-label="52-week investments summary">
   <h2 class="admin-summary-title">52-Week Investment Summary</h2>
   <div class="s52-summary-grid">
     <article><span>Active investment principal</span><strong>UGX {{ savings_investment_admin_summary.active_principal|floatformat:0 }}</strong></article>

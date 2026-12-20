@@ -9,6 +9,7 @@ from .models import (
     ANNUAL_INTEREST_RATE,
     MINIMUM_FIX_AMOUNT,
     FixedSavingsContribution,
+    FixedSavingsContributionDateCorrection,
     FixedSavingsLot,
     FixedSavingsRedemption,
     money,
@@ -63,6 +64,53 @@ def record_confirmed_deposit(
 
     contribution.refresh_from_db()
     return contribution, lot
+
+
+@transaction.atomic
+def correct_contribution_date(*, contribution, corrected_date, reason, actor):
+    """Record an audited date correction without changing the original deposit."""
+    locked = (
+        FixedSavingsContribution.objects.select_for_update()
+        .select_related("lot")
+        .get(pk=contribution.pk)
+    )
+    if locked.source == FixedSavingsContribution.Source.MAIN_ACCOUNT:
+        raise ValidationError(
+            "Main Account contributions use the ledger posting date and cannot be date-corrected here."
+        )
+
+    previous_date = locked.effective_transaction_date
+    if corrected_date == previous_date:
+        raise ValidationError("Choose a date different from the current effective date.")
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValidationError("Enter a reason for the date correction.")
+
+    lot = locked.lot
+    if lot:
+        lot = FixedSavingsLot.objects.select_for_update().get(pk=lot.pk)
+        if hasattr(lot, "redemption"):
+            raise ValidationError(
+                "This contribution belongs to a redeemed lot. Contact a supervisor to correct it."
+            )
+
+    correction = FixedSavingsContributionDateCorrection.objects.create(
+        contribution=locked,
+        previous_date=previous_date,
+        corrected_date=corrected_date,
+        reason=reason,
+        corrected_by=actor,
+    )
+
+    # The last contribution recorded into a lot is the one that caused the
+    # accumulated balance to cross the fixing threshold and set its start date.
+    if lot:
+        trigger = lot.contributions.order_by("-recorded_at", "-pk").first()
+        if trigger and trigger.pk == locked.pk:
+            lot.start_date = corrected_date
+            lot.save(update_fields=("start_date",))
+
+    return correction
 
 
 @transaction.atomic

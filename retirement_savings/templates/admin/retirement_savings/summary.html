@@ -1,9 +1,6 @@
 <style>
   .admin-summary-title { margin: 0 0 12px; color: var(--body-fg, #333); font-size: 18px; font-weight: 600; }
-  .retirement-summary-sticky {
-    position: sticky;
-    top: 0;
-    z-index: 20;
+  .retirement-summary {
     margin: 0 0 18px;
     padding: 8px 0 4px;
     background: var(--body-bg, #fff);
@@ -46,7 +43,7 @@
   }
 </style>
 
-<section class="retirement-summary-sticky" aria-label="Retirement Savings dashboard summary">
+<section class="retirement-summary" aria-label="Retirement Savings dashboard summary">
   <h2 class="admin-summary-title">Retirement Savings Portfolio Summary</h2>
   <div class="retirement-summary-grid">
     <article><span>Total pot balance</span><strong>{{ retirement_savings_admin_summary.balance }}</strong></article>

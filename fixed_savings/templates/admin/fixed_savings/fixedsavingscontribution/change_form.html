@@ -1,0 +1,13 @@
+{% extends "admin/change_form.html" %}
+{% block object-tools-items %}
+  {% if correct_date_url %}
+    <li><a href="{{ correct_date_url }}">Correct contribution date</a></li>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}
+{% block after_field_sets %}
+  {{ block.super }}
+  {% if date_correction_unavailable_message %}
+    <p class="help">{{ date_correction_unavailable_message }}</p>
+  {% endif %}
+{% endblock %}

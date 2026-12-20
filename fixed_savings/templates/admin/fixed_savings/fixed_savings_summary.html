@@ -1,9 +1,7 @@
 <style>
+  .fixed-savings-summary-panel { margin: 0 0 18px; padding: 8px 0 4px; background: var(--body-bg, #fff); }
   .admin-summary-title { margin: 0 0 12px; color: var(--body-fg, #333); font-size: 18px; font-weight: 600; }
-  .fixed-savings-summary-sticky {
-    position: sticky;
-    top: 0;
-    z-index: 20;
+  .fixed-savings-summary {
     margin: 0 0 18px;
     padding: 8px 0 4px;
     background: var(--body-bg, #fff);
@@ -46,7 +44,7 @@
   }
 </style>
 
-<section class="fixed-savings-summary-sticky" aria-label="Fixed Savings dashboard summary">
+<section class="fixed-savings-summary-panel" aria-label="Fixed Savings dashboard summary">
   <h2 class="admin-summary-title">Fixed Savings Portfolio Summary</h2>
   <div class="fixed-savings-summary">
     <article><span>Unfixed balances</span><strong>{{ fixed_savings_admin_summary.unfixed }}</strong></article>

@@ -1,9 +1,6 @@
 <style>
   .admin-summary-title { margin: 0 0 12px; color: var(--body-fg, #333); font-size: 18px; font-weight: 600; }
-  .cooperative-summary-sticky {
-    position: sticky;
-    top: 0;
-    z-index: 20;
+  .cooperative-summary {
     margin: 0 0 18px;
     padding: 8px 0 4px;
     background: var(--body-bg, #fff);
@@ -52,7 +49,7 @@
   }
 </style>
 
-<section class="cooperative-summary-sticky" aria-label="Cooperative Shareholding dashboard summary">
+<section class="cooperative-summary" aria-label="Cooperative Shareholding dashboard summary">
   <h2 class="admin-summary-title">Cooperative Shareholding Summary</h2>
   <div class="cooperative-summary-grid">
     <article><span>Members with shares</span><strong>{{ cooperative_shareholding_admin_summary.members }}</strong></article>

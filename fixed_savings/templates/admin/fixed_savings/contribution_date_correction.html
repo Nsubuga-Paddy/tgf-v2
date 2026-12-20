@@ -1,0 +1,35 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls %}
+
+{% block content %}
+  <div id="content-main">
+    <h1>Correct contribution date</h1>
+    <p><strong>Member:</strong> {{ contribution.user_profile }}</p>
+    <p><strong>Amount:</strong> UGX {{ contribution.amount|floatformat:2 }}</p>
+    <p><strong>Original recorded date:</strong> {{ contribution.transaction_date }}</p>
+    <p><strong>Current effective date:</strong> {{ contribution.effective_transaction_date }}</p>
+    {% if lot %}
+      <p><strong>Fixed lot:</strong> #{{ lot.pk }} · maturity date {{ lot.maturity_date }}</p>
+      <p class="help">If this contribution set the lot start date, correcting it will also change the lot start and maturity dates.</p>
+    {% endif %}
+    <p class="help">The original contribution will remain in the audit history. This correction records the previous date, new date, your account, time, and reason.</p>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      <fieldset class="module aligned">
+        {% for field in form %}
+          <div class="form-row">
+            {{ field.errors }}
+            {{ field.label_tag }}
+            {{ field }}
+            {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+          </div>
+        {% endfor %}
+      </fieldset>
+      <div class="submit-row">
+        <input type="submit" value="Save audited correction" class="default">
+        <a href="{% url opts|admin_urlname:'change' contribution.pk|admin_urlquote %}" class="closelink">Cancel</a>
+      </div>
+    </form>
+  </div>
+{% endblock %}

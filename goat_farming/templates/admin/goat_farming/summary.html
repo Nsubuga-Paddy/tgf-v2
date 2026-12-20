@@ -1,9 +1,6 @@
 <style>
   .admin-summary-title { margin: 0 0 12px; color: var(--body-fg, #333); font-size: 18px; font-weight: 600; }
-  .cgf-summary-sticky {
-    position: sticky;
-    top: 0;
-    z-index: 20;
+  .cgf-summary {
     margin: 0 0 18px;
     padding: 8px 0 4px;
     background: var(--body-bg, #fff);
@@ -52,7 +49,7 @@
   }
 </style>
 
-<section class="cgf-summary-sticky" aria-label="Commercial Goat Farming dashboard summary">
+<section class="cgf-summary" aria-label="Commercial Goat Farming dashboard summary">
   <h2 class="admin-summary-title">Commercial Goat Farming Summary</h2>
   <div class="cgf-summary-grid">
     <article><span>Payments received</span><strong>{{ commercial_goat_admin_summary.payments_received }}</strong></article>

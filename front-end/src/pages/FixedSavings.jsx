@@ -40,6 +40,7 @@ export default function FixedSavings() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [contributionOpen, setContributionOpen] = useState(false)
+  const [confirmContribution, setConfirmContribution] = useState(false)
   const [contributionAmount, setContributionAmount] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const requestKeyRef = useRef('')
@@ -88,8 +89,13 @@ export default function FixedSavings() {
     })
   }
 
-  const contributeFromMain = async (event) => {
+  const reviewContribution = (event) => {
     event.preventDefault()
+    if (!Number.isFinite(proposedAmount) || proposedAmount <= 0 || proposedAmount > mainAvailable) return
+    setConfirmContribution(true)
+  }
+
+  const contributeFromMain = async () => {
     if (!Number.isFinite(proposedAmount) || proposedAmount <= 0 || proposedAmount > mainAvailable) return
     if (!requestKeyRef.current) requestKeyRef.current = createRequestKey()
     setSubmitting(true)
@@ -101,6 +107,7 @@ export default function FixedSavings() {
       })
       requestKeyRef.current = ''
       setContributionOpen(false)
+      setConfirmContribution(false)
       setContributionAmount('')
       setNotice(`${result.message} Receipt ${result.receipt}.`)
       addToast('Fixed Savings contribution completed.')
@@ -223,38 +230,56 @@ export default function FixedSavings() {
           </aside>
         </section>
 
-        {contributionOpen ? <div className="fs-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !submitting) setContributionOpen(false) }}>
+        {contributionOpen ? <div className="fs-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !submitting) { setContributionOpen(false); setConfirmContribution(false) } }}>
           <section className="fs-modal" role="dialog" aria-modal="true" aria-labelledby="fs-contribute-title">
-            <button className="fs-modal-close" type="button" aria-label="Close" onClick={() => setContributionOpen(false)} disabled={submitting}><span aria-hidden="true">×</span></button>
+            <button className="fs-modal-close" type="button" aria-label="Close" onClick={() => { setContributionOpen(false); setConfirmContribution(false) }} disabled={submitting}><span aria-hidden="true">×</span></button>
             <span className="fs-modal-icon"><Wallet size={22} /></span>
-            <h3 id="fs-contribute-title">Add from Main Account</h3>
-            <p>This transfer is posted immediately. External deposits are recorded by MCS after receipt.</p>
-            <form onSubmit={contributeFromMain}>
-              <label htmlFor="fs-main-contribution">Amount (UGX)</label>
-              <input
-                id="fs-main-contribution"
-                type="number"
-                min="1"
-                max={mainAvailable}
-                step="1"
-                value={contributionAmount}
-                onChange={(event) => { requestKeyRef.current = ''; setContributionAmount(event.target.value) }}
-                autoFocus
-                required
-              />
+            {confirmContribution ? <>
+              <h3 id="fs-contribute-title">Confirm Fixed Savings transfer</h3>
+              <p>Review the details. Your Main Account will be debited only after you confirm below.</p>
               <div className="fs-modal-hint">
-                Available Main Account balance: <strong>{formatUGX(mainAvailable)}</strong><br />
-                {resultingUnfixed >= minimum && proposedAmount > 0
+                Transfer to Fixed Savings: <strong>{formatUGX(proposedAmount)}</strong><br />
+                Main Account balance now: <strong>{formatUGX(mainAvailable)}</strong><br />
+                Estimated balance after transfer: <strong>{formatUGX(Math.max(mainAvailable - proposedAmount, 0))}</strong><br />
+                {resultingUnfixed >= minimum
                   ? `This will fix the full ${formatUGX(resultingUnfixed)} unfixed balance as one lot.`
-                  : `Below ${formatUGX(minimum)}, the contribution stays unfixed and accumulates.`}
+                  : `The contribution will remain unfixed and accumulate toward ${formatUGX(minimum)}.`}
               </div>
+              {notice ? <p className="fs-notice" role="alert">{notice}</p> : null}
               <div className="fs-modal-actions">
-                <button type="button" className="btn btn-outline" onClick={() => setContributionOpen(false)} disabled={submitting}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={submitting || proposedAmount <= 0 || proposedAmount > mainAvailable}>
-                  {submitting ? 'Transferring…' : 'Confirm transfer'}
+                <button type="button" className="btn btn-outline" onClick={() => { setConfirmContribution(false); setNotice('') }} disabled={submitting}>Back</button>
+                <button type="button" className="btn btn-primary" onClick={contributeFromMain} disabled={submitting || proposedAmount <= 0 || proposedAmount > mainAvailable}>
+                  {submitting ? 'Transferring…' : 'Confirm and transfer'}
                 </button>
               </div>
-            </form>
+            </> : <>
+              <h3 id="fs-contribute-title">Add from Main Account</h3>
+              <p>Review the amount first. The transfer will not be posted until you confirm it on the next step.</p>
+              <form onSubmit={reviewContribution}>
+                <label htmlFor="fs-main-contribution">Amount (UGX)</label>
+                <input
+                  id="fs-main-contribution"
+                  type="number"
+                  min="1"
+                  max={mainAvailable}
+                  step="1"
+                  value={contributionAmount}
+                  onChange={(event) => { requestKeyRef.current = ''; setContributionAmount(event.target.value) }}
+                  autoFocus
+                  required
+                />
+                <div className="fs-modal-hint">
+                  Available Main Account balance: <strong>{formatUGX(mainAvailable)}</strong><br />
+                  {resultingUnfixed >= minimum && proposedAmount > 0
+                    ? `This will fix the full ${formatUGX(resultingUnfixed)} unfixed balance as one lot.`
+                    : `Below ${formatUGX(minimum)}, the contribution stays unfixed and accumulates.`}
+                </div>
+                <div className="fs-modal-actions">
+                  <button type="button" className="btn btn-outline" onClick={() => { setContributionOpen(false); setConfirmContribution(false) }} disabled={submitting}>Cancel</button>
+                  <button type="submit" className="btn btn-primary" disabled={submitting || proposedAmount <= 0 || proposedAmount > mainAvailable}>Review transfer</button>
+                </div>
+              </form>
+            </>}
           </section>
         </div> : null}
       </div>

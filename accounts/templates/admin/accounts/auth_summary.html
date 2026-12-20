@@ -1,6 +1,6 @@
 <style>
+  .auth-summary { margin: 0 0 18px; padding: 8px 0 4px; background: var(--body-bg, #fff); }
   .admin-summary-title { margin: 0 0 12px; color: var(--body-fg, #333); font-size: 18px; font-weight: 600; }
-  .auth-summary-sticky { position: sticky; top: 0; z-index: 20; margin: 0 0 18px; padding: 8px 0 4px; background: var(--body-bg, #fff); }
   .auth-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .auth-summary-grid article { padding: 14px 16px; border: 1px solid var(--border-color, #ddd); border-radius: 8px; background: var(--body-bg, #fff); }
   .auth-summary-grid span, .auth-summary-grid small { display: block; color: var(--body-quiet-color, #666); font-size: 12px; }
@@ -10,7 +10,7 @@
   @media (max-width: 900px) { .auth-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 540px) { .auth-summary-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
-<section class="auth-summary-sticky" aria-label="Authentication and authorization summary">
+<section class="auth-summary" aria-label="Authentication and authorization summary">
   <h2 class="admin-summary-title">Authentication &amp; Authorization Summary</h2>
   <div class="auth-summary-grid">
     <article><span>Active accounts</span><strong>{{ auth_admin_summary.active_accounts }}</strong></article>
