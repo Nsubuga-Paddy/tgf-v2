@@ -1,0 +1,89 @@
+{% extends "admin/base_site.html" %}
+{% load admin_urls %}
+
+{% block content %}
+  <div id="content-main">
+    <h1>Fixed Savings member statement</h1>
+    <p><strong>Member:</strong> {{ profile.user.get_full_name|default:profile.user.username }}</p>
+    <p><strong>Account:</strong> {{ profile.account_number|default:"—" }}</p>
+    <p><a href="{% url opts|admin_urlname:'changelist' %}">Back to Fixed Savings contributions</a></p>
+
+    <div class="module">
+      <h2>Portfolio summary</h2>
+      <table>
+        <tbody>
+          <tr><th>Unfixed savings</th><td>UGX {{ statement.unfixed_total|floatformat:0 }}</td></tr>
+          <tr><th>Unfixed contributions</th><td>{{ statement.unfixed_count }}</td></tr>
+          <tr><th>Fixed principal in live lots</th><td>UGX {{ statement.fixed_principal|floatformat:0 }}</td></tr>
+          <tr><th>Expected interest</th><td>UGX {{ statement.expected_interest|floatformat:0 }}</td></tr>
+          <tr><th>Ready to redeem</th><td>UGX {{ statement.ready_to_redeem|floatformat:0 }}</td></tr>
+          <tr><th>Lots, including redeemed</th><td>{{ statement.lot_count }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="module">
+      <h2>Unfixed contributions</h2>
+      {% if unfixed_contributions %}
+        <table>
+          <thead><tr><th>Date</th><th>Amount</th><th>Receipt</th><th>Source</th></tr></thead>
+          <tbody>
+            {% for contribution in unfixed_contributions %}
+              <tr>
+                <td>{{ contribution.effective_transaction_date }}</td>
+                <td>UGX {{ contribution.effective_amount|floatformat:2 }}</td>
+                <td>{{ contribution.effective_receipt_number|default:"—" }}</td>
+                <td>{{ contribution.get_source_display }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p>No unfixed contributions.</p>
+      {% endif %}
+    </div>
+
+    <div class="module">
+      <h2>Fixed savings lots</h2>
+      {% if lot_rows %}
+        {% for row in lot_rows %}
+          <fieldset class="module aligned">
+            <h3>Lot #{{ row.lot.pk }} · {{ row.lot.status|title }}</h3>
+            <table>
+              <tbody>
+                <tr><th>Principal</th><td>UGX {{ row.lot.principal|floatformat:2 }}</td></tr>
+                <tr><th>Fixed on</th><td>{{ row.lot.start_date }}</td></tr>
+                <tr><th>Expected maturity</th><td>{{ row.lot.maturity_date }}</td></tr>
+                <tr><th>Expected interest</th><td>UGX {{ row.lot.expected_interest|floatformat:2 }}</td></tr>
+                <tr><th>Expected payout</th><td>UGX {{ row.lot.expected_payout|floatformat:2 }}</td></tr>
+                {% if row.lot.status == "redeemed" %}
+                  <tr><th>Recorded payout</th><td>UGX {{ row.lot.redemption.payout_amount|floatformat:2 }}</td></tr>
+                {% endif %}
+              </tbody>
+            </table>
+            <h4>Contributions in this lot</h4>
+            {% if row.contributions %}
+              <table>
+                <thead><tr><th>Date</th><th>Amount</th><th>Receipt</th><th>Source</th></tr></thead>
+                <tbody>
+                  {% for contribution in row.contributions %}
+                    <tr>
+                      <td>{{ contribution.effective_transaction_date }}</td>
+                      <td>UGX {{ contribution.effective_amount|floatformat:2 }}</td>
+                      <td>{{ contribution.effective_receipt_number|default:"—" }}</td>
+                      <td>{{ contribution.get_source_display }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            {% else %}
+              <p>No contributions are currently linked to this lot.</p>
+            {% endif %}
+          </fieldset>
+        {% endfor %}
+      {% else %}
+        <p>No fixed savings lots.</p>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

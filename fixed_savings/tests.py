@@ -244,3 +244,27 @@ class FixedSavingsContributionCorrectionTests(TestCase):
         self.assertEqual(lot.principal, Decimal("700000.00"))
         self.assertEqual(lot.start_date, first.transaction_date)
         self.assertEqual(second.effective_user_profile_id, other_profile.pk)
+
+    def test_admin_member_statement_includes_unfixed_contributions_and_lot_maturity(self):
+        unfixed = self.make_contribution("250000.00", date(2026, 12, 2))
+        fixed = self.make_contribution("1200000.00", date(2026, 12, 3))
+        lot = FixedSavingsLot.objects.create(
+            user_profile=self.profile,
+            principal=fixed.amount,
+            start_date=fixed.transaction_date,
+            created_by=self.user,
+        )
+        fixed.lot = lot
+        fixed.save(update_fields=("lot",))
+        url = reverse(
+            "admin:fixed_savings_fixedsavingscontribution_member_statement",
+            args=(self.profile.pk,),
+        )
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["statement"]["unfixed_total"], Decimal("250000.00"))
+        self.assertEqual(response.context["unfixed_contributions"], [unfixed])
+        self.assertEqual(response.context["lot_rows"][0]["lot"].maturity_date, date(2027, 12, 3))
+        self.assertContains(response, "Expected maturity")

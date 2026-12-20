@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.contrib import admin, messages
 from django.contrib.admin.views.autocomplete import AutocompleteJsonView
 from django.contrib.admin.widgets import AutocompleteSelect
@@ -6,6 +8,7 @@ from django import forms
 from django.db.models import Sum
 from django.http import HttpResponseRedirect
 from django.urls import path, reverse
+from django.utils.html import format_html
 from django.utils import timezone
 from accounts.admin import format_userprofile_autocomplete_label
 from accounts.models import UserProfile
@@ -16,7 +19,13 @@ from .models import (
     FixedSavingsLot,
     FixedSavingsRedemption,
 )
-from .services import correct_contribution, contribution_total, record_confirmed_deposit, record_redemption
+from .services import (
+    correct_contribution,
+    contribution_total,
+    contributions_for_profile,
+    record_confirmed_deposit,
+    record_redemption,
+)
 
 
 class FixedSavingsMemberAutocompleteJsonView(AutocompleteJsonView):
@@ -243,6 +252,11 @@ class FixedSavingsContributionAdmin(FixedSavingsSummaryAdminMixin, admin.ModelAd
                 self.admin_site.admin_view(self.correct_contribution_view),
                 name="fixed_savings_fixedsavingscontribution_correct_contribution",
             ),
+            path(
+                "member/<int:profile_id>/statement/",
+                self.admin_site.admin_view(self.member_statement_view),
+                name="fixed_savings_fixedsavingscontribution_member_statement",
+            ),
         ]
         return custom_urls + super().get_urls()
 
@@ -310,14 +324,71 @@ class FixedSavingsContributionAdmin(FixedSavingsSummaryAdminMixin, admin.ModelAd
         }
         return render(request, "admin/fixed_savings/contribution_correction.html", context)
 
+    def member_statement_view(self, request, profile_id):
+        from django.core.exceptions import PermissionDenied
+        from django.http import Http404
+        from django.shortcuts import render
+
+        if not self.has_view_or_change_permission(request):
+            raise PermissionDenied
+        try:
+            profile = UserProfile.objects.select_related("user").get(pk=profile_id)
+        except UserProfile.DoesNotExist as exc:
+            raise Http404 from exc
+
+        contributions = contributions_for_profile(profile)
+        lots = list(
+            FixedSavingsLot.objects.filter(user_profile=profile)
+            .select_related("redemption")
+            .order_by("-start_date", "-pk")
+        )
+        unfixed = [item for item in contributions if item.lot_id is None]
+        live_lots = [lot for lot in lots if lot.status != "redeemed"]
+        matured_lots = [lot for lot in live_lots if lot.is_matured]
+        lot_rows = [
+            {
+                "lot": lot,
+                "contributions": [item for item in contributions if item.lot_id == lot.pk],
+            }
+            for lot in lots
+        ]
+        statement = {
+            "unfixed_total": contribution_total(unfixed),
+            "fixed_principal": sum((lot.principal for lot in live_lots), Decimal("0.00")),
+            "expected_interest": sum(
+                (lot.expected_interest for lot in live_lots), Decimal("0.00")
+            ),
+            "ready_to_redeem": sum(
+                (lot.expected_payout for lot in matured_lots), Decimal("0.00")
+            ),
+            "unfixed_count": len(unfixed),
+            "lot_count": len(lots),
+        }
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "title": f"Fixed Savings statement · {profile.user.get_full_name() or profile.user.get_username()}",
+            "profile": profile,
+            "statement": statement,
+            "unfixed_contributions": unfixed,
+            "lot_rows": lot_rows,
+        }
+        return render(request, "admin/fixed_savings/member_statement.html", context)
+
     def get_queryset(self, request):
         return super().get_queryset(request).select_related(
             "user_profile__user", "recorded_by", "lot"
-        )
+        ).prefetch_related("corrections__corrected_user_profile__user")
 
     @admin.display(description="Full name", ordering="user_profile__user__last_name")
     def member_name(self, obj):
-        return obj.effective_user_profile.user.get_full_name() or "—"
+        profile = obj.effective_user_profile
+        label = profile.user.get_full_name() or profile.user.get_username()
+        url = reverse(
+            f"{self.admin_site.name}:fixed_savings_fixedsavingscontribution_member_statement",
+            args=(profile.pk,),
+        )
+        return format_html('<a href="{}">{}</a>', url, label)
 
     @admin.display(description="Username", ordering="user_profile__user__username")
     def member_username(self, obj):
