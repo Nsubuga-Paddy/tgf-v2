@@ -1,8 +1,11 @@
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.core.exceptions import ValidationError
+
+from accounts.models import UserProfile
 
 from .models import (
     ANNUAL_INTEREST_RATE,
@@ -17,10 +20,47 @@ from .models import (
 
 def contribution_total(contributions):
     """Sum effective amounts, including audited corrections."""
+    if hasattr(contributions, "prefetch_related"):
+        contributions = contributions.prefetch_related("corrections")
     return sum(
-        (contribution.effective_amount for contribution in contributions.prefetch_related("corrections")),
+        (contribution.effective_amount for contribution in contributions),
         Decimal("0.00"),
     )
+
+
+def contributions_for_profile(profile, *, unfixed_only=False):
+    """Get deposits currently attributed to a member, including corrected owners."""
+    candidates = (
+        FixedSavingsContribution.objects.filter(
+            Q(user_profile_id=profile.pk)
+            | Q(corrections__corrected_user_profile_id=profile.pk)
+        )
+        .distinct()
+        .select_related("lot", "user_profile")
+        .prefetch_related("corrections")
+    )
+    return [
+        contribution
+        for contribution in candidates
+        if contribution.effective_user_profile_id == profile.pk
+        and (not unfixed_only or contribution.lot_id is None)
+    ]
+
+
+def fix_pending_if_eligible(profile, *, actor, start_date):
+    pending = contributions_for_profile(profile, unfixed_only=True)
+    pending_total = contribution_total(pending)
+    if pending_total < MINIMUM_FIX_AMOUNT:
+        return None
+    lot = FixedSavingsLot.objects.create(
+        user_profile=profile,
+        principal=money(pending_total),
+        interest_rate=ANNUAL_INTEREST_RATE,
+        start_date=start_date,
+        created_by=actor,
+    )
+    FixedSavingsContribution.objects.filter(pk__in=[item.pk for item in pending]).update(lot=lot)
+    return lot
 
 
 @transaction.atomic
@@ -56,29 +96,18 @@ def record_confirmed_deposit(
         recorded_by=actor,
     )
 
-    pending = FixedSavingsContribution.objects.filter(user_profile=user_profile, lot__isnull=True)
-    pending_total = contribution_total(pending)
-    lot = None
-    if pending_total >= MINIMUM_FIX_AMOUNT:
-        lot = FixedSavingsLot.objects.create(
-            user_profile=user_profile,
-            principal=money(pending_total),
-            interest_rate=ANNUAL_INTEREST_RATE,
-            start_date=transaction_date,
-            created_by=actor,
-        )
-        pending.update(lot=lot)
+    lot = fix_pending_if_eligible(user_profile, actor=actor, start_date=transaction_date)
 
     contribution.refresh_from_db()
     return contribution, lot
 
 
 @transaction.atomic
-def correct_contribution(*, contribution, corrected_amount, corrected_date, reason, actor):
-    """Record an audited amount/date correction without changing the original deposit."""
-    type(contribution.user_profile).objects.select_for_update().get(
-        pk=contribution.user_profile_id
-    )
+def correct_contribution(
+    *, contribution, corrected_amount, corrected_date, corrected_receipt_number,
+    corrected_user_profile, reason, actor,
+):
+    """Record an audited contribution correction without changing its original values."""
     locked = (
         FixedSavingsContribution.objects.select_for_update()
         .get(pk=contribution.pk)
@@ -93,39 +122,76 @@ def correct_contribution(*, contribution, corrected_amount, corrected_date, reas
         raise ValidationError("Contribution amount must be greater than zero.")
     previous_date = locked.effective_transaction_date
     previous_amount = locked.effective_amount
+    previous_receipt_number = locked.effective_receipt_number
+    previous_user_profile_id = locked.effective_user_profile_id
     amount_changed = corrected_amount != previous_amount
     date_changed = corrected_date != previous_date
-    if not amount_changed and not date_changed:
-        raise ValidationError("Change the amount or date before saving a correction.")
+    corrected_receipt_number = (corrected_receipt_number or "").strip()
+    receipt_changed = corrected_receipt_number != previous_receipt_number
+    if not corrected_user_profile or not corrected_user_profile.pk:
+        raise ValidationError("Choose the correct member.")
+    user_changed = corrected_user_profile.pk != previous_user_profile_id
+    if not any((amount_changed, date_changed, receipt_changed, user_changed)):
+        raise ValidationError("Change at least one contribution value before saving a correction.")
     if corrected_date > timezone.localdate():
         raise ValidationError("A contribution date cannot be in the future.")
     reason = (reason or "").strip()
     if not reason:
-        raise ValidationError("Enter a reason for the date correction.")
+        raise ValidationError("Enter a reason for the correction.")
 
     lot = locked.lot
     if lot:
         lot = FixedSavingsLot.objects.select_for_update().get(pk=lot.pk)
-        if hasattr(lot, "redemption"):
+        if hasattr(lot, "redemption") and any((amount_changed, date_changed, user_changed)):
             raise ValidationError(
-                "This contribution belongs to a redeemed lot. Contact a supervisor to correct it."
+                "Amount, date, or member corrections on a redeemed lot need a payout adjustment."
             )
+
+    locked_profiles = list(
+        UserProfile.objects.select_for_update()
+        .filter(pk__in={previous_user_profile_id, corrected_user_profile.pk})
+        .order_by("pk")
+    )
+    profile_by_id = {profile.pk: profile for profile in locked_profiles}
+    old_profile = profile_by_id[previous_user_profile_id]
+    corrected_user_profile = profile_by_id[corrected_user_profile.pk]
 
     correction = FixedSavingsContributionCorrection.objects.create(
         contribution=locked,
         previous_amount=previous_amount if amount_changed else None,
         corrected_amount=corrected_amount if amount_changed else None,
+        previous_receipt_number=previous_receipt_number if receipt_changed else None,
+        corrected_receipt_number=corrected_receipt_number if receipt_changed else None,
         previous_date=previous_date if date_changed else None,
         corrected_date=corrected_date if date_changed else None,
+        previous_user_profile=old_profile if user_changed else None,
+        corrected_user_profile=corrected_user_profile if user_changed else None,
         reason=reason,
         corrected_by=actor,
     )
 
     # The last contribution recorded into a lot is the one that caused the
     # accumulated balance to cross the fixing threshold and set its start date.
+    if lot and user_changed and lot.contributions.exclude(pk=locked.pk).exists():
+        trigger = lot.contributions.order_by("-recorded_at", "-pk").first()
+        locked.lot = None
+        locked.save(update_fields=("lot",))
+        remaining = list(lot.contributions.all().prefetch_related("corrections"))
+        lot.principal = money(contribution_total(remaining))
+        update_fields = ["principal"]
+        if trigger and trigger.pk == locked.pk and remaining:
+            next_trigger = max(remaining, key=lambda item: (item.recorded_at, item.pk))
+            lot.start_date = next_trigger.effective_transaction_date
+            update_fields.append("start_date")
+        lot.save(update_fields=update_fields)
+        lot = None
+
     if lot:
         trigger = lot.contributions.order_by("-recorded_at", "-pk").first()
         update_fields = []
+        if user_changed:
+            lot.user_profile = corrected_user_profile
+            update_fields.append("user_profile")
         if amount_changed:
             lot.principal = money(contribution_total(lot.contributions.all()))
             update_fields.append("principal")
@@ -134,21 +200,10 @@ def correct_contribution(*, contribution, corrected_amount, corrected_date, reas
             update_fields.append("start_date")
         if update_fields:
             lot.save(update_fields=update_fields)
-    elif amount_changed:
-        pending = FixedSavingsContribution.objects.filter(
-            user_profile=locked.user_profile,
-            lot__isnull=True,
-        )
-        pending_total = contribution_total(pending)
-        if pending_total >= MINIMUM_FIX_AMOUNT:
-            lot = FixedSavingsLot.objects.create(
-                user_profile=locked.user_profile,
-                principal=money(pending_total),
-                interest_rate=ANNUAL_INTEREST_RATE,
-                start_date=corrected_date,
-                created_by=actor,
-            )
-            pending.update(lot=lot)
+    elif amount_changed or user_changed:
+        current_date = locked.effective_transaction_date
+        for profile in {old_profile, corrected_user_profile}:
+            fix_pending_if_eligible(profile, actor=actor, start_date=current_date)
 
     return correction
 

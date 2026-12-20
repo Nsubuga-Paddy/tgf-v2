@@ -3,15 +3,19 @@
 
 {% block content %}
   <div id="content-main">
-    <h1>Correct contribution amount or date</h1>
-    <p><strong>Member:</strong> {{ contribution.user_profile }}</p>
+    <h1>Correct contribution member, amount, receipt, or date</h1>
+    <p><strong>Original member:</strong> {{ contribution.user_profile }}</p>
+    <p><strong>Current effective member:</strong> {{ contribution.effective_user_profile }}</p>
     <p><strong>Original amount:</strong> UGX {{ contribution.amount|floatformat:2 }}</p>
     <p><strong>Current effective amount:</strong> UGX {{ contribution.effective_amount|floatformat:2 }}</p>
+    <p><strong>Original receipt:</strong> {{ contribution.receipt_number|default:"—" }}</p>
+    <p><strong>Current effective receipt:</strong> {{ contribution.effective_receipt_number|default:"—" }}</p>
     <p><strong>Original recorded date:</strong> {{ contribution.transaction_date }}</p>
     <p><strong>Current effective date:</strong> {{ contribution.effective_transaction_date }}</p>
     {% if lot %}
       <p><strong>Fixed lot:</strong> #{{ lot.pk }} · maturity date {{ lot.maturity_date }}</p>
       <p class="help">Correcting the amount updates the lot principal and expected payout. Correcting the date updates the lot start and maturity dates if this contribution set the lot start date.</p>
+      {% if shared_lot %}<p class="help">Changing the member moves this contribution out of the shared lot. The lot principal is recalculated, and the corrected contribution returns to the new member's unfixed balance unless it reaches the fixing minimum.</p>{% endif %}
     {% else %}
       <p class="help">If this correction brings the member's unfixed balance to the fixing minimum, the balance will be assigned to a new fixed lot.</p>
     {% endif %}

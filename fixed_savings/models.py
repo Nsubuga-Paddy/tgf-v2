@@ -198,6 +198,30 @@ class FixedSavingsContribution(models.Model):
         )
         return correction.corrected_date if correction else self.transaction_date
 
+    @property
+    def effective_receipt_number(self):
+        correction = next(
+            (item for item in self.corrections.all() if item.corrected_receipt_number is not None),
+            None,
+        )
+        return correction.corrected_receipt_number if correction else self.receipt_number
+
+    @property
+    def effective_user_profile(self):
+        correction = next(
+            (item for item in self.corrections.all() if item.corrected_user_profile_id is not None),
+            None,
+        )
+        return correction.corrected_user_profile if correction else self.user_profile
+
+    @property
+    def effective_user_profile_id(self):
+        correction = next(
+            (item for item in self.corrections.all() if item.corrected_user_profile_id is not None),
+            None,
+        )
+        return correction.corrected_user_profile_id if correction else self.user_profile_id
+
 
 class FixedSavingsContributionCorrection(models.Model):
     """Append-only audit record for corrections to a contribution's amount or date."""
@@ -209,8 +233,24 @@ class FixedSavingsContributionCorrection(models.Model):
     )
     previous_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     corrected_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    previous_receipt_number = models.CharField(max_length=64, null=True, blank=True)
+    corrected_receipt_number = models.CharField(max_length=64, null=True, blank=True)
     previous_date = models.DateField(null=True, blank=True)
     corrected_date = models.DateField(null=True, blank=True)
+    previous_user_profile = models.ForeignKey(
+        UserProfile,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="fixed_savings_contribution_corrections_from",
+    )
+    corrected_user_profile = models.ForeignKey(
+        UserProfile,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="fixed_savings_contribution_corrections_to",
+    )
     reason = models.TextField()
     corrected_at = models.DateTimeField(default=timezone.now)
     corrected_by = models.ForeignKey(

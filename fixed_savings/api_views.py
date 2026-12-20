@@ -2,6 +2,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import permissions, status
 from rest_framework.response import Response
@@ -28,13 +29,27 @@ class FixedSavingsAPIView(APIView):
 
     def get(self, request):
         profile = request.user.profile
-        contributions = FixedSavingsContribution.objects.filter(user_profile=profile)
+        contribution_candidates = list(
+            FixedSavingsContribution.objects.filter(
+                Q(user_profile=profile)
+                | Q(corrections__corrected_user_profile=profile)
+            )
+            .distinct()
+            .select_related("lot", "user_profile")
+            .prefetch_related("corrections")
+        )
+        contributions = [
+            contribution for contribution in contribution_candidates
+            if contribution.effective_user_profile_id == profile.pk
+        ]
         lots = list(
             FixedSavingsLot.objects.filter(user_profile=profile)
             .select_related("redemption")
             .prefetch_related("contributions")
         )
-        unfixed = contribution_total(contributions.filter(lot__isnull=True))
+        unfixed = contribution_total(
+            [contribution for contribution in contributions if contribution.lot_id is None]
+        )
         total_fixed = sum(
             (lot.principal for lot in lots if lot.status != "redeemed"), Decimal("0.00")
         )
@@ -65,8 +80,7 @@ class FixedSavingsAPIView(APIView):
 
         activity = []
         recent_contributions = sorted(
-            contributions.select_related("lot")
-            .prefetch_related("corrections"),
+            contributions,
             key=lambda item: (item.effective_transaction_date, item.pk),
             reverse=True,
         )
@@ -81,8 +95,8 @@ class FixedSavingsAPIView(APIView):
                         else "External deposit recorded"
                     ),
                     "detail": (
-                        f"Receipt {contribution.receipt_number}"
-                        if contribution.receipt_number
+                        f"Receipt {contribution.effective_receipt_number}"
+                        if contribution.effective_receipt_number
                         else "Recorded by MCS"
                     ),
                     "source": contribution.source,
