@@ -81,7 +81,6 @@ def correct_contribution(*, contribution, corrected_amount, corrected_date, reas
     )
     locked = (
         FixedSavingsContribution.objects.select_for_update()
-        .select_related("lot")
         .get(pk=contribution.pk)
     )
     if locked.source == FixedSavingsContribution.Source.MAIN_ACCOUNT:
