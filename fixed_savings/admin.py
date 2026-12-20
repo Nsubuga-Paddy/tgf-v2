@@ -4,17 +4,18 @@ from django.contrib.admin.widgets import AutocompleteSelect
 from django.core.exceptions import ValidationError
 from django import forms
 from django.db.models import Sum
+from django.http import HttpResponseRedirect
 from django.urls import path, reverse
 from django.utils import timezone
 from accounts.admin import format_userprofile_autocomplete_label
 
 from .models import (
     FixedSavingsContribution,
-    FixedSavingsContributionDateCorrection,
+    FixedSavingsContributionCorrection,
     FixedSavingsLot,
     FixedSavingsRedemption,
 )
-from .services import correct_contribution_date, record_confirmed_deposit, record_redemption
+from .services import correct_contribution, contribution_total, record_confirmed_deposit, record_redemption
 
 
 class FixedSavingsMemberAutocompleteJsonView(AutocompleteJsonView):
@@ -51,7 +52,13 @@ class FixedSavingsRedemptionAdminForm(forms.ModelForm):
         return lot
 
 
-class FixedSavingsContributionDateCorrectionForm(forms.Form):
+class FixedSavingsContributionCorrectionForm(forms.Form):
+    corrected_amount = forms.DecimalField(
+        label="Correct amount (UGX)",
+        max_digits=14,
+        decimal_places=2,
+        min_value=0.01,
+    )
     corrected_date = forms.DateField(label="Correct date", widget=forms.DateInput(attrs={"type": "date"}))
     reason = forms.CharField(
         label="Reason for correction",
@@ -66,11 +73,19 @@ class FixedSavingsContributionDateCorrectionForm(forms.Form):
         return value
 
 
-class FixedSavingsContributionDateCorrectionInline(admin.TabularInline):
-    model = FixedSavingsContributionDateCorrection
+class FixedSavingsContributionCorrectionInline(admin.TabularInline):
+    model = FixedSavingsContributionCorrection
     extra = 0
     can_delete = False
-    fields = ("previous_date", "corrected_date", "reason", "corrected_at", "corrected_by")
+    fields = (
+        "previous_amount",
+        "corrected_amount",
+        "previous_date",
+        "corrected_date",
+        "reason",
+        "corrected_at",
+        "corrected_by",
+    )
     readonly_fields = fields
 
     def has_add_permission(self, request, obj=None):
@@ -83,9 +98,7 @@ class FixedSavingsSummaryAdminMixin:
         lots = list(FixedSavingsLot.objects.select_related("redemption"))
         live_lots = [lot for lot in lots if lot.status != "redeemed"]
         matured_lots = [lot for lot in live_lots if lot.is_matured]
-        unfixed = FixedSavingsContribution.objects.filter(lot__isnull=True).aggregate(
-            total=Sum("amount")
-        )["total"] or 0
+        unfixed = contribution_total(FixedSavingsContribution.objects.filter(lot__isnull=True))
         total_redemptions = FixedSavingsRedemption.objects.aggregate(
             total=Sum("payout_amount")
         )["total"] or 0
@@ -114,6 +127,7 @@ class FixedSavingsContributionAdmin(FixedSavingsSummaryAdminMixin, admin.ModelAd
                 "user_profile",
                 "amount",
                 "transaction_date",
+                "effective_amount_display",
                 "effective_transaction_date_display",
                 "source",
                 "receipt_number",
@@ -131,11 +145,11 @@ class FixedSavingsContributionAdmin(FixedSavingsSummaryAdminMixin, admin.ModelAd
         },
     ),)
     list_display = (
+        "effective_amount_display",
         "effective_transaction_date_display",
         "member_name",
         "member_username",
         "member_account",
-        "amount",
         "source",
         "receipt_number",
         "lot",
@@ -156,9 +170,10 @@ class FixedSavingsContributionAdmin(FixedSavingsSummaryAdminMixin, admin.ModelAd
         "lot",
         "recorded_at",
         "recorded_by",
+        "effective_amount_display",
         "effective_transaction_date_display",
     )
-    inlines = (FixedSavingsContributionDateCorrectionInline,)
+    inlines = (FixedSavingsContributionCorrectionInline,)
     date_hierarchy = "transaction_date"
     ordering = ("-transaction_date", "-pk")
 
@@ -184,14 +199,14 @@ class FixedSavingsContributionAdmin(FixedSavingsSummaryAdminMixin, admin.ModelAd
                 name="fixed_savings_fixedsavingscontribution_member_autocomplete",
             ),
             path(
-                "<path:object_id>/correct-date/",
-                self.admin_site.admin_view(self.correct_date_view),
-                name="fixed_savings_fixedsavingscontribution_correct_date",
+                "<path:object_id>/correct/",
+                self.admin_site.admin_view(self.correct_contribution_view),
+                name="fixed_savings_fixedsavingscontribution_correct_contribution",
             ),
         ]
         return custom_urls + super().get_urls()
 
-    def correct_date_view(self, request, object_id):
+    def correct_contribution_view(self, request, object_id):
         from django.http import Http404, HttpResponseRedirect
         from django.shortcuts import render
 
@@ -204,21 +219,25 @@ class FixedSavingsContributionAdmin(FixedSavingsSummaryAdminMixin, admin.ModelAd
         if contribution.source == FixedSavingsContribution.Source.MAIN_ACCOUNT:
             self.message_user(
                 request,
-                "Main Account contribution dates follow the immutable ledger posting date.",
+                "Main Account contribution amount and date follow the immutable ledger transaction.",
                 level=messages.ERROR,
             )
             return HttpResponseRedirect(
                 reverse(f"{self.admin_site.name}:fixed_savings_fixedsavingscontribution_change", args=(contribution.pk,))
             )
 
-        form = FixedSavingsContributionDateCorrectionForm(
+        form = FixedSavingsContributionCorrectionForm(
             request.POST or None,
-            initial={"corrected_date": contribution.effective_transaction_date},
+            initial={
+                "corrected_amount": contribution.effective_amount,
+                "corrected_date": contribution.effective_transaction_date,
+            },
         )
         if request.method == "POST" and form.is_valid():
             try:
-                correction = correct_contribution_date(
+                correction = correct_contribution(
                     contribution=contribution,
+                    corrected_amount=form.cleaned_data["corrected_amount"],
                     corrected_date=form.cleaned_data["corrected_date"],
                     reason=form.cleaned_data["reason"],
                     actor=request.user,
@@ -228,7 +247,7 @@ class FixedSavingsContributionAdmin(FixedSavingsSummaryAdminMixin, admin.ModelAd
             else:
                 self.message_user(
                     request,
-                    f"Contribution date corrected from {correction.previous_date} to {correction.corrected_date}.",
+                    "Audited contribution correction saved.",
                     level=messages.SUCCESS,
                 )
                 return HttpResponseRedirect(
@@ -238,12 +257,12 @@ class FixedSavingsContributionAdmin(FixedSavingsSummaryAdminMixin, admin.ModelAd
         context = {
             **self.admin_site.each_context(request),
             "opts": self.model._meta,
-            "title": "Correct contribution date",
+            "title": "Correct contribution amount or date",
             "contribution": contribution,
             "form": form,
             "lot": contribution.lot,
         }
-        return render(request, "admin/fixed_savings/contribution_date_correction.html", context)
+        return render(request, "admin/fixed_savings/contribution_correction.html", context)
 
     def get_queryset(self, request):
         return super().get_queryset(request).select_related(
@@ -264,31 +283,48 @@ class FixedSavingsContributionAdmin(FixedSavingsSummaryAdminMixin, admin.ModelAd
 
     @admin.display(description="Contribution date")
     def effective_transaction_date_display(self, obj):
-        return obj.effective_transaction_date
+        return obj.effective_transaction_date if obj else "—"
+
+    @admin.display(description="Effective amount")
+    def effective_amount_display(self, obj):
+        return obj.effective_amount if obj else "—"
 
     def change_view(self, request, object_id, form_url="", extra_context=None):
+        if request.method == "POST":
+            self.message_user(
+                request,
+                "Recorded deposits are immutable. Use 'Correct contribution amount or date' to record an audited correction.",
+                level=messages.WARNING,
+            )
+            return HttpResponseRedirect(
+                reverse(
+                    f"{self.admin_site.name}:fixed_savings_fixedsavingscontribution_change",
+                    args=(object_id,),
+                )
+            )
         extra_context = extra_context or {}
         contribution = self.get_object(request, object_id)
         if contribution and contribution.source != FixedSavingsContribution.Source.MAIN_ACCOUNT:
             if contribution.lot and contribution.lot.status == "redeemed":
                 extra_context["date_correction_unavailable_message"] = (
                     "This contribution belongs to a redeemed lot. Contact a supervisor "
-                    "if a date correction is required."
+                    "if an amount or date correction is required."
                 )
             else:
-                extra_context["correct_date_url"] = reverse(
-                    f"{self.admin_site.name}:fixed_savings_fixedsavingscontribution_correct_date",
+                extra_context["correct_contribution_url"] = reverse(
+                    f"{self.admin_site.name}:fixed_savings_fixedsavingscontribution_correct_contribution",
                     args=(contribution.pk,),
                 )
         elif contribution:
             extra_context["date_correction_unavailable_message"] = (
-                "Main Account contribution dates follow the immutable ledger posting date."
+                "Main Account contribution amounts and dates follow the immutable ledger posting."
             )
         return super().change_view(request, object_id, form_url, extra_context)
 
     def get_readonly_fields(self, request, obj=None):
         if obj:
             return tuple(field.name for field in FixedSavingsContribution._meta.fields) + (
+                "effective_amount_display",
                 "effective_transaction_date_display",
             )
         return self.readonly_fields
@@ -298,7 +334,7 @@ class FixedSavingsContributionAdmin(FixedSavingsSummaryAdminMixin, admin.ModelAd
 
     def save_model(self, request, obj, form, change):
         if change:
-            raise ValidationError("Recorded Fixed Savings deposits are immutable.")
+            return
         contribution, lot = record_confirmed_deposit(
             user_profile=obj.user_profile,
             amount=obj.amount,

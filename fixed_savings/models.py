@@ -180,24 +180,37 @@ class FixedSavingsContribution(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.user_profile} · UGX {self.amount:,.2f} · {self.effective_transaction_date}"
+        return f"{self.user_profile} · UGX {self.effective_amount:,.2f} · {self.effective_transaction_date}"
+
+    @property
+    def effective_amount(self):
+        correction = next(
+            (item for item in self.corrections.all() if item.corrected_amount is not None),
+            None,
+        )
+        return correction.corrected_amount if correction else self.amount
 
     @property
     def effective_transaction_date(self):
-        correction = self.date_corrections.all().first()
+        correction = next(
+            (item for item in self.corrections.all() if item.corrected_date is not None),
+            None,
+        )
         return correction.corrected_date if correction else self.transaction_date
 
 
-class FixedSavingsContributionDateCorrection(models.Model):
-    """Append-only audit record for a correction to a contribution's effective date."""
+class FixedSavingsContributionCorrection(models.Model):
+    """Append-only audit record for corrections to a contribution's amount or date."""
 
     contribution = models.ForeignKey(
         FixedSavingsContribution,
         on_delete=models.PROTECT,
-        related_name="date_corrections",
+        related_name="corrections",
     )
-    previous_date = models.DateField()
-    corrected_date = models.DateField()
+    previous_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    corrected_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    previous_date = models.DateField(null=True, blank=True)
+    corrected_date = models.DateField(null=True, blank=True)
     reason = models.TextField()
     corrected_at = models.DateTimeField(default=timezone.now)
     corrected_by = models.ForeignKey(
@@ -205,11 +218,11 @@ class FixedSavingsContributionDateCorrection(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name="fixed_savings_contribution_date_corrections",
+        related_name="fixed_savings_contribution_corrections",
     )
 
     class Meta:
         ordering = ("-corrected_at", "-pk")
 
     def __str__(self):
-        return f"Contribution {self.contribution_id}: {self.previous_date} → {self.corrected_date}"
+        return f"Contribution {self.contribution_id} corrected {self.corrected_at}"

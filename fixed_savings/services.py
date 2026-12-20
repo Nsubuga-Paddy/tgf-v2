@@ -1,7 +1,6 @@
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Sum
 from django.utils import timezone
 from django.core.exceptions import ValidationError
 
@@ -9,11 +8,19 @@ from .models import (
     ANNUAL_INTEREST_RATE,
     MINIMUM_FIX_AMOUNT,
     FixedSavingsContribution,
-    FixedSavingsContributionDateCorrection,
+    FixedSavingsContributionCorrection,
     FixedSavingsLot,
     FixedSavingsRedemption,
     money,
 )
+
+
+def contribution_total(contributions):
+    """Sum effective amounts, including audited corrections."""
+    return sum(
+        (contribution.effective_amount for contribution in contributions.prefetch_related("corrections")),
+        Decimal("0.00"),
+    )
 
 
 @transaction.atomic
@@ -50,7 +57,7 @@ def record_confirmed_deposit(
     )
 
     pending = FixedSavingsContribution.objects.filter(user_profile=user_profile, lot__isnull=True)
-    pending_total = pending.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+    pending_total = contribution_total(pending)
     lot = None
     if pending_total >= MINIMUM_FIX_AMOUNT:
         lot = FixedSavingsLot.objects.create(
@@ -67,8 +74,11 @@ def record_confirmed_deposit(
 
 
 @transaction.atomic
-def correct_contribution_date(*, contribution, corrected_date, reason, actor):
-    """Record an audited date correction without changing the original deposit."""
+def correct_contribution(*, contribution, corrected_amount, corrected_date, reason, actor):
+    """Record an audited amount/date correction without changing the original deposit."""
+    type(contribution.user_profile).objects.select_for_update().get(
+        pk=contribution.user_profile_id
+    )
     locked = (
         FixedSavingsContribution.objects.select_for_update()
         .select_related("lot")
@@ -76,12 +86,20 @@ def correct_contribution_date(*, contribution, corrected_date, reason, actor):
     )
     if locked.source == FixedSavingsContribution.Source.MAIN_ACCOUNT:
         raise ValidationError(
-            "Main Account contributions use the ledger posting date and cannot be date-corrected here."
+            "Main Account contributions are linked to an immutable ledger transaction and cannot be corrected here."
         )
 
+    corrected_amount = money(Decimal(str(corrected_amount)))
+    if corrected_amount <= 0:
+        raise ValidationError("Contribution amount must be greater than zero.")
     previous_date = locked.effective_transaction_date
-    if corrected_date == previous_date:
-        raise ValidationError("Choose a date different from the current effective date.")
+    previous_amount = locked.effective_amount
+    amount_changed = corrected_amount != previous_amount
+    date_changed = corrected_date != previous_date
+    if not amount_changed and not date_changed:
+        raise ValidationError("Change the amount or date before saving a correction.")
+    if corrected_date > timezone.localdate():
+        raise ValidationError("A contribution date cannot be in the future.")
     reason = (reason or "").strip()
     if not reason:
         raise ValidationError("Enter a reason for the date correction.")
@@ -94,10 +112,12 @@ def correct_contribution_date(*, contribution, corrected_date, reason, actor):
                 "This contribution belongs to a redeemed lot. Contact a supervisor to correct it."
             )
 
-    correction = FixedSavingsContributionDateCorrection.objects.create(
+    correction = FixedSavingsContributionCorrection.objects.create(
         contribution=locked,
-        previous_date=previous_date,
-        corrected_date=corrected_date,
+        previous_amount=previous_amount if amount_changed else None,
+        corrected_amount=corrected_amount if amount_changed else None,
+        previous_date=previous_date if date_changed else None,
+        corrected_date=corrected_date if date_changed else None,
         reason=reason,
         corrected_by=actor,
     )
@@ -106,9 +126,30 @@ def correct_contribution_date(*, contribution, corrected_date, reason, actor):
     # accumulated balance to cross the fixing threshold and set its start date.
     if lot:
         trigger = lot.contributions.order_by("-recorded_at", "-pk").first()
-        if trigger and trigger.pk == locked.pk:
+        update_fields = []
+        if amount_changed:
+            lot.principal = money(contribution_total(lot.contributions.all()))
+            update_fields.append("principal")
+        if date_changed and trigger and trigger.pk == locked.pk:
             lot.start_date = corrected_date
-            lot.save(update_fields=("start_date",))
+            update_fields.append("start_date")
+        if update_fields:
+            lot.save(update_fields=update_fields)
+    elif amount_changed:
+        pending = FixedSavingsContribution.objects.filter(
+            user_profile=locked.user_profile,
+            lot__isnull=True,
+        )
+        pending_total = contribution_total(pending)
+        if pending_total >= MINIMUM_FIX_AMOUNT:
+            lot = FixedSavingsLot.objects.create(
+                user_profile=locked.user_profile,
+                principal=money(pending_total),
+                interest_rate=ANNUAL_INTEREST_RATE,
+                start_date=corrected_date,
+                created_by=actor,
+            )
+            pending.update(lot=lot)
 
     return correction
 

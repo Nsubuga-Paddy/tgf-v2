@@ -3,16 +3,19 @@
 
 {% block content %}
   <div id="content-main">
-    <h1>Correct contribution date</h1>
+    <h1>Correct contribution amount or date</h1>
     <p><strong>Member:</strong> {{ contribution.user_profile }}</p>
-    <p><strong>Amount:</strong> UGX {{ contribution.amount|floatformat:2 }}</p>
+    <p><strong>Original amount:</strong> UGX {{ contribution.amount|floatformat:2 }}</p>
+    <p><strong>Current effective amount:</strong> UGX {{ contribution.effective_amount|floatformat:2 }}</p>
     <p><strong>Original recorded date:</strong> {{ contribution.transaction_date }}</p>
     <p><strong>Current effective date:</strong> {{ contribution.effective_transaction_date }}</p>
     {% if lot %}
       <p><strong>Fixed lot:</strong> #{{ lot.pk }} · maturity date {{ lot.maturity_date }}</p>
-      <p class="help">If this contribution set the lot start date, correcting it will also change the lot start and maturity dates.</p>
+      <p class="help">Correcting the amount updates the lot principal and expected payout. Correcting the date updates the lot start and maturity dates if this contribution set the lot start date.</p>
+    {% else %}
+      <p class="help">If this correction brings the member's unfixed balance to the fixing minimum, the balance will be assigned to a new fixed lot.</p>
     {% endif %}
-    <p class="help">The original contribution will remain in the audit history. This correction records the previous date, new date, your account, time, and reason.</p>
+    <p class="help">The original contribution remains unchanged. This correction records previous and new values, your account, time, and required reason.</p>
     <form method="post" novalidate>
       {% csrf_token %}
       {{ form.non_field_errors }}

@@ -2,7 +2,6 @@ from decimal import Decimal
 from uuid import UUID
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Sum
 from django.utils import timezone
 from rest_framework import permissions, status
 from rest_framework.response import Response
@@ -15,7 +14,7 @@ from .models import (
     FixedSavingsContribution,
     FixedSavingsLot,
 )
-from .services import contribute_from_main_account
+from .services import contribute_from_main_account, contribution_total
 
 
 def _amount(value):
@@ -35,7 +34,7 @@ class FixedSavingsAPIView(APIView):
             .select_related("redemption")
             .prefetch_related("contributions")
         )
-        unfixed = contributions.filter(lot__isnull=True).aggregate(total=Sum("amount"))["total"]
+        unfixed = contribution_total(contributions.filter(lot__isnull=True))
         total_fixed = sum(
             (lot.principal for lot in lots if lot.status != "redeemed"), Decimal("0.00")
         )
@@ -67,7 +66,7 @@ class FixedSavingsAPIView(APIView):
         activity = []
         recent_contributions = sorted(
             contributions.select_related("lot")
-            .prefetch_related("date_corrections"),
+            .prefetch_related("corrections"),
             key=lambda item: (item.effective_transaction_date, item.pk),
             reverse=True,
         )
@@ -87,7 +86,7 @@ class FixedSavingsAPIView(APIView):
                         else "Recorded by MCS"
                     ),
                     "source": contribution.source,
-                    "amount": _amount(contribution.amount),
+                    "amount": _amount(contribution.effective_amount),
                     "kind": "deposit",
                 }
             )
