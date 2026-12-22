@@ -4,7 +4,11 @@ from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db.models import Count, Q
+from django.http import Http404
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
 from django.utils import timezone
+from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 from .models import (
     UserProfile,
@@ -313,7 +317,6 @@ class UserProfileAdmin(
     )
     list_filter = ('is_verified', 'is_admin', 'is_mcs_staff', UserProfileProjectAccessListFilter, 'created_at', 'bank_name')
     search_fields = ('user__username', 'user__first_name', 'user__last_name', 'user__email', 'account_number', 'whatsapp_number', 'bank_name', 'bank_account_number', 'bank_account_name')
-    readonly_fields = ('account_number', 'created_at', 'updated_at')
     autocomplete_fields = ('user',)
     filter_horizontal = ('projects',)
 
@@ -321,7 +324,7 @@ class UserProfileAdmin(
         return format_userprofile_autocomplete_label(obj)
     fieldsets = (
         ('User Information', {
-            'fields': ('user', 'photo', 'account_number')
+            'fields': ('user', 'photo', 'account_number', 'savings_overview_link')
         }),
         ('Personal Details', {
             'fields': ('whatsapp_number', 'national_id', 'tin_number', 'birthdate', 'address', 'bio')
@@ -339,6 +342,67 @@ class UserProfileAdmin(
             'classes': ('collapse',)
         })
     )
+
+    readonly_fields = ('account_number', 'created_at', 'updated_at', 'savings_overview_link')
+
+    def get_urls(self):
+        custom_urls = [
+            path(
+                '<path:object_id>/savings-overview/',
+                self.admin_site.admin_view(self.member_savings_overview_view),
+                name='accounts_userprofile_savings_overview',
+            ),
+        ]
+        return custom_urls + super().get_urls()
+
+    @admin.display(description='Member savings')
+    def savings_overview_link(self, obj):
+        if not obj or not obj.pk:
+            return 'Save the member profile before opening the overview.'
+        url = reverse(
+            'admin:accounts_userprofile_savings_overview', args=(obj.pk,)
+        )
+        return format_html('<a class="button" href="{}">Open GWC &amp; 52WSC overview</a>', url)
+
+    def member_savings_overview_view(self, request, object_id):
+        profile = self.get_object(request, object_id)
+        if profile is None:
+            raise Http404('Member profile not found.')
+        if not self.has_view_or_change_permission(request, profile):
+            raise Http404
+
+        from gwc.models import GWCFixedDeposit, GWCInterestRedemption
+        from savings_52_weeks.models import Investment, SavingsCycle, SavingsTransaction
+
+        sensitive_models = (
+            GWCFixedDeposit,
+            GWCInterestRedemption,
+            SavingsCycle,
+            SavingsTransaction,
+            Investment,
+        )
+        for model in sensitive_models:
+            model_admin = self.admin_site._registry.get(model)
+            if not model_admin or not model_admin.has_view_or_change_permission(request):
+                raise Http404
+
+        from .admin_member_savings import build_member_savings_overview
+
+        context = {
+            **self.admin_site.each_context(request),
+            **build_member_savings_overview(profile),
+            'title': 'Member savings overview',
+            'opts': self.model._meta,
+            'original': profile,
+            'profile': profile,
+            'has_view_permission': True,
+            'back_url': reverse('admin:accounts_userprofile_change', args=(profile.pk,)),
+        }
+        return TemplateResponse(
+            request,
+            'admin/accounts/member_savings_overview.html',
+            context,
+        )
     
     def get_queryset(self, request):
         return super().get_queryset(request).select_related('user').prefetch_related('projects')
